@@ -48,7 +48,7 @@ def stream(a, block_bytes=8192, queues=2):
     return out
 ```
 
-この [`stream`](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/basics.py#L34-L52) を 1 行ずつ読む。
+この [`stream`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/basics.py#L34-L52) を 1 行ずつ読む。
 
 引数 `a` は HBM にある FP32 の配列で、形は $[n, 128 \times F]$ である。`block_bytes` は、1 回の DMA で 1 つのパーティションに運ぶバイト数である。FP32 は 1 要素 4 バイトなので、1 パーティションあたりの要素数は $F = \text{block\_bytes} / 4$ になる。`P` はパーティションの数の 128 である。
 
@@ -68,7 +68,7 @@ def stream(a, block_bytes=8192, queues=2):
 
 ## 測り方
 
-測定は us-east-2 の trn2.48xlarge 1 台の上で、[測定の各ケース](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/workshop.py#L57-L71)を 1 つの物理コアで動かした。`NEURON_LOGICAL_NC_CONFIG=2` で論理コア 1 個を物理コア 2 個からなる設定にし、そのうちの 1 個だけを使っている。カーネルは `run.sh` が固定するコンテナイメージの中でコンパイルし、Neuron Runtime を Python から呼ぶためのライブラリである nrtpy 2.36.47 で読み込んで、デバイスの時計で 20 回測った平均を取った。この時間には、カーネル 1 回の起動にかかる約 16 µs が含まれる。$128 \times 512$ の FP32 を 1 枚写すだけのカーネルが 15.9 µs かかったので、それを起動の時間の目安とする。この 15.9 µs は 256 KiB の DMA 2 回の時間を含むので、起動だけの時間はこれより短く、以下の「起動を引いた」値はその分の誤差を持つ。
+測定は us-east-2 の trn2.48xlarge 1 台の上で、[測定の各ケース](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py#L57-L71)を 1 つの物理コアで動かした。`NEURON_LOGICAL_NC_CONFIG=2` で論理コア 1 個を物理コア 2 個からなる設定にし、そのうちの 1 個だけを使っている。カーネルは `run.sh` が固定するコンテナイメージの中でコンパイルし、Neuron Runtime を Python から呼ぶためのライブラリである nrtpy 2.36.47 で読み込んで、デバイスの時計で 20 回測った平均を取った。この時間には、カーネル 1 回の起動にかかる約 16 µs が含まれる。$128 \times 512$ の FP32 を 1 枚写すだけのカーネルが 15.9 µs かかったので、それを起動の時間の目安とする。この 15.9 µs は 256 KiB の DMA 2 回の時間を含むので、起動だけの時間はこれより短く、以下の「起動を引いた」値はその分の誤差を持つ。
 
 再現の手順は次のとおりである。trn2 のインスタンスの上で、リポジトリを取ってきて `run.sh` を流す。
 
@@ -160,7 +160,7 @@ def stream_shape(a, parts=128, cols=2048, strided=False):
     return out
 ```
 
-[`stream_shape`](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/basics.py#L110-L128) は、リングと足し込み先の最初の次元が 128 ではなく `parts` になっている点が `stream` と違う。
+[`stream_shape`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/basics.py#L110-L128) は、リングと足し込み先の最初の次元が 128 ではなく `parts` になっている点が `stream` と違う。
 
 SBUF の配列の最初の次元はパーティションの次元なので、`parts=4` なら DMA は 128 個のうち 4 個のパーティションにしか書かない。`strided` の引数は次の節で使う。
 
@@ -186,7 +186,7 @@ SBUF の配列の最初の次元はパーティションの次元なので、`pa
 
 # HBM の側の並び方
 
-最後の測定では、HBM の側でデータが続いて並んでいるかどうかを変えた。読む量は同じ 16 MiB で、パーティション 128 個を使う。1 回の DMA で 1 パーティションに運ぶ列の数を、2,048 列、512 列、256 列、64 列の 4 通りに[変えたケース](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/workshop.py#L164-L170)で測った。FP32 なので、1 パーティションあたりそれぞれ 8 KiB、2 KiB、1 KiB、256 B である。
+最後の測定では、HBM の側でデータが続いて並んでいるかどうかを変えた。読む量は同じ 16 MiB で、パーティション 128 個を使う。1 回の DMA で 1 パーティションに運ぶ列の数を、2,048 列、512 列、256 列、64 列の 4 通りに[変えたケース](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py#L164-L170)で測った。FP32 なので、1 パーティションあたりそれぞれ 8 KiB、2 KiB、1 KiB、256 B である。
 
 `strided=False` のとき、`a` は $[n, 128, \text{cols}]$ の形で、1 回の DMA が読む $[128, \text{cols}]$ は HBM の上で 1 つの続いた領域になる。`strided=True` のとき、`a` は $[128, n \times \text{cols}]$ の形で、1 回の DMA は各行から `cols` 列ずつを切り出す。HBM の上では、1 パーティション分の小さな続いた領域が 128 個、行の長さだけ離れて並ぶ。このように間をあけて並ぶ読み方を、ストライドのある読み方と呼ぶ。
 

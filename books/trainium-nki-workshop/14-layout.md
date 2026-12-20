@@ -20,7 +20,7 @@ NKI では、SBUF のテンソルの最初の次元が partition になる。こ
 
 TensorE の行列積は、partition の方向に沿って内積を取る。stationary と moving の partition の大きさは[同じでなければならず、128 を超えてはならない](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/api/generated/nki.isa.nc_matmul.html)。2 つの入力が共有する partition の次元が、縮約の次元になる。したがって、縮約したい次元が最初から partition に来ていれば、TensorE は SBUF に読み込んだ形のまま行列積ができる。
 
-attention のスコア $Q K^\top$ は、ヘッドの次元 $d$ で縮約する。この本の [attention のカーネル](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/models.py#L113-L118)は、クエリとキーを最初から $[d, S]$ の形で受け取る。次はその冒頭である。
+attention のスコア $Q K^\top$ は、ヘッドの次元 $d$ で縮約する。この本の [attention のカーネル](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/models.py#L113-L118)は、クエリとキーを最初から $[d, S]$ の形で受け取る。次はその冒頭である。
 
 ```python
     d, S = qt.shape
@@ -37,7 +37,7 @@ attention のスコア $Q K^\top$ は、ヘッドの次元 $d$ で縮約する�
 
 もし $Q$ を $[S, d]$ の形で HBM に置いていたら、SBUF に読み込んだときの partition は $S$ になり、縮約したい $d$ は free に回る。そのまま行列積にはできないので、前に transpose を挟む必要がある。
 
-前の章の `matmul_tiled` が $A$ を転置した `at` で受け取ったのも、同じ理由である。縮約の次元 $K$ を partition に置くために、$A$ を $[K, M]$ の形で渡している。expert のカーネルも、入力の $T$ 個のトークンを $[H, T]$ の形で受け取り、次の [`_rows_to_partitions`](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/models.py#L8-L14) で隠れ次元 $H$ を partition に並べ直してから使う。docstring は除いて示す。
+前の章の `matmul_tiled` が $A$ を転置した `at` で受け取ったのも、同じ理由である。縮約の次元 $K$ を partition に置くために、$A$ を $[K, M]$ の形で渡している。expert のカーネルも、入力の $T$ 個のトークンを $[H, T]$ の形で受け取り、次の [`_rows_to_partitions`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/models.py#L8-L14) で隠れ次元 $H$ を partition に並べ直してから使う。docstring は除いて示す。
 
 ```python
 def _rows_to_partitions(xt):
@@ -54,7 +54,7 @@ def _rows_to_partitions(xt):
 
 レイアウトを決めるときに効くもう 1 つの制約は、合計や最大値を取る集計の向きである。`tensor_reduce` は [free の次元に沿った集計だけに対応し](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/api/generated/nki.isa.tensor_reduce.html)、partition の次元である 0 番目の軸は集計できない。したがって、あとで集計したい次元は free に置いておく。
 
-attention の softmax は、この制約に合うようにレイアウトが選ばれている。前の節の行列積で、PSUM のスコアは partition がクエリ、free がキーになっている。softmax で必要なのは、クエリごとに、すべてのキーにわたる最大値と合計である。集計する次元はキーで、それがちょうど free に来ているので、[最大値の集計](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/models.py#L128)は次の 1 行で書ける。
+attention の softmax は、この制約に合うようにレイアウトが選ばれている。前の節の行列積で、PSUM のスコアは partition がクエリ、free がキーになっている。softmax で必要なのは、クエリごとに、すべてのキーにわたる最大値と合計である。集計する次元はキーで、それがちょうど free に来ているので、[最大値の集計](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/models.py#L128)は次の 1 行で書ける。
 
 ```python
             nisa.tensor_reduce(dst=mx, op=nl.maximum, data=ps, axis=1)
@@ -76,9 +76,9 @@ layernorm の分散のように、partition の方向にまとめた値が必要
 
 行列積の 2 つの入力のどちらを stationary にし、どちらを moving にするかも、レイアウトの選択の 1 つである。stationary は TensorE に先に読み込んでおく入力で、moving はそこへ流して掛ける入力である。プロファイラの上では、1 回の `nc_matmul` は stationary を読み込む命令と、moving を流して掛ける命令の [2 つに分かれる](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/api/generated/nki.isa.nc_matmul.html)。
 
-この章の実測は、特に断らない限り、trn2.48xlarge の 1 つの物理コアで 20 回実行したデバイスの時計の平均で、実行 1 回の起動にかかる固定の約 16 µs を含む。stationary を $[1024, 128]$ と $[1024, 1]$ の 2 通りにし、moving を $[1024, 512]$ にした行列積は、どちらも 28.0 µs だった。ただし、この 28.0 µs は固定の約 16 µs と入力の読み込みを含み、行列積は $1024 / 128 = 8$ 回だけである。そのため、この測定から言えるのは、stationary の列の数による差が 0.1 µs の桁より小さいという範囲までである。同じリポジトリの nki-roofline のカーネルでも、[moving の列を 128 から 512 に増やすと 1 列あたり TensorE の 1 サイクルずつ時間が伸び、stationary の列を 1 から 128 に変えても時間は同じだった](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-roofline/README.md)。moving の列が多い行列積では、時間は moving の列の数でほぼ決まる。
+この章の実測は、特に断らない限り、trn2.48xlarge の 1 つの物理コアで 20 回実行したデバイスの時計の平均で、実行 1 回の起動にかかる固定の約 16 µs を含む。stationary を $[1024, 128]$ と $[1024, 1]$ の 2 通りにし、moving を $[1024, 512]$ にした行列積は、どちらも 28.0 µs だった。ただし、この 28.0 µs は固定の約 16 µs と入力の読み込みを含み、行列積は $1024 / 128 = 8$ 回だけである。そのため、この測定から言えるのは、stationary の列の数による差が 0.1 µs の桁より小さいという範囲までである。同じリポジトリの nki-roofline のカーネルでも、[moving の列を 128 から 512 に増やすと 1 列あたり TensorE の 1 サイクルずつ時間が伸び、stationary の列を 1 から 128 に変えても時間は同じだった](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-roofline/README.md)。moving の列が多い行列積では、時間は moving の列の数でほぼ決まる。
 
-LLM の decode のように、トークンが 1 つで重みの列が多い形では、どちらを stationary にするかで時間が変わる。1 つのトークン $x$ と重み $W$ の積 $y = x W$ を、[`matvec`](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/extras.py#L122-L139) の 2 つの分岐で 2 通りに書いて測った。$W$ は $[1024, 4096]$ の bf16 で、最初に 1 回だけ SBUF に読み込み、同じ積を 16 回繰り返す。重みの読み込みではなく行列積の時間で差が決まるようにするためである。以下では、$y = x W$ の全体を 1 回と数えるときは「積」、`nc_matmul` の命令 1 つを数えるときは「行列積」と書き分ける。コードの `xs` は SBUF に読み込んだトークンの $[128, 8, 1]$、`ws` は SBUF に読み込んだ重みの $[128, 8, 4096]$ である。`KT` は縮約する 1024 を 128 ずつに分けたブロックの数の 8 で、`reps` は積を繰り返す回数の 16 である。
+LLM の decode のように、トークンが 1 つで重みの列が多い形では、どちらを stationary にするかで時間が変わる。1 つのトークン $x$ と重み $W$ の積 $y = x W$ を、[`matvec`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/extras.py#L122-L139) の 2 つの分岐で 2 通りに書いて測った。$W$ は $[1024, 4096]$ の bf16 で、最初に 1 回だけ SBUF に読み込み、同じ積を 16 回繰り返す。重みの読み込みではなく行列積の時間で差が決まるようにするためである。以下では、$y = x W$ の全体を 1 回と数えるときは「積」、`nc_matmul` の命令 1 つを数えるときは「行列積」と書き分ける。コードの `xs` は SBUF に読み込んだトークンの $[128, 8, 1]$、`ws` は SBUF に読み込んだ重みの $[128, 8, 4096]$ である。`KT` は縮約する 1024 を 128 ずつに分けたブロックの数の 8 で、`reps` は積を繰り返す回数の 16 である。
 
 ```python
     if stationary == "token":
@@ -122,7 +122,7 @@ LLM の decode のように、トークンが 1 つで重みの列が多い形�
 
 # transpose のコスト
 
-レイアウトの選択で避けられなかった transpose には、時間がかかる。Trainium には transpose 専用のエンジンはなく、方法は [TensorE の transpose のモード、DMA の transpose、GpSimd のソフトウェアによる方法の 3 つ](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/guides/architecture/trainium2_arch.html)である。この本の [`transpose`](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/shapes.py#L35-L47) のカーネルは、TensorE の方法を使う。docstring は除いて示す。
+レイアウトの選択で避けられなかった transpose には、時間がかかる。Trainium には transpose 専用のエンジンはなく、方法は [TensorE の transpose のモード、DMA の transpose、GpSimd のソフトウェアによる方法の 3 つ](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/guides/architecture/trainium2_arch.html)である。この本の [`transpose`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/shapes.py#L35-L47) のカーネルは、TensorE の方法を使う。docstring は除いて示す。
 
 ```python
 def transpose(x):
@@ -149,7 +149,7 @@ transpose への対策には優先順位がある。1 番目は、レイアウ�
 
 レイアウトの差が最もはっきり出るのは、要素ごとの演算である。行列積と違い、要素ごとの演算には縮約がないので、どの次元を partition に置いても答えは同じになる。しかし、エンジンは 128 本の partition を並列に処理するので、partition を何本使うかで時間が大きく変わる。
 
-例として、2 つの入力をそれぞれの重みで混ぜる $a \cdot x + b \cdot h$ を要素ごとに計算する [`elementwise_gate`](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/shapes.py#L50-L69) を使う。docstring は除いて示す。
+例として、2 つの入力をそれぞれの重みで混ぜる $a \cdot x + b \cdot h$ を要素ごとに計算する [`elementwise_gate`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/shapes.py#L50-L69) を使う。docstring は除いて示す。
 
 ```python
 def elementwise_gate(x, h, a, b):
@@ -185,13 +185,13 @@ def elementwise_gate(x, h, a, b):
 
 3 行目の $[128, 8192]$ は、要素の数が 128 倍である。それでも時間は約 65 µs で、128 倍にはならない。このモデルでは VectorE の時間は約 25.6 µs で、1 行目の $[1, 8192]$ と同じになる。partition あたりの要素の数が同じだからである。代わりに効いてくるのは DMA である。4 つの入力と 1 つの出力は、合わせて $5 \times 128 \times 8192 \times 4$ バイトで 20 MiB ある。1 つの物理コアの DMA の実測である 407 GB/s を上限に置くと、この転送は少なくとも約 52 µs かかる。この下限と VectorE のモデルの約 25.6 µs を足すと約 77 µs で、固定を引いた実測の約 65 µs を超える。したがって、読み込みと演算の一部が重なって進んでいるか、どちらかの見積もりが実際より大きい。このケースの時間の最も大きい項は、VectorE ではなく DMA である。
 
-同じ現象は、LLM の 1 トークンの decode でも起きる。以下では、隠れ次元の要素が並ぶ方向をチャネルと呼ぶ。1 トークンでトークンを partition に置くと、128 本のうち 1 本しか使わない。同じリポジトリの nki-roofline のカーネルでは、隠れ次元 8192 の要素ごとの演算が、[トークンを partition に置くと 1 トークンでも 453.8 µs かかり、チャネルを partition に置くと 13.9 µs で済んだ](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-roofline/README.md)。この 2 つの値は nki-roofline のカーネルと測り方での値で、上の表の `elementwise_gate` の値とは直接比べられない。要素ごとの演算では、トークンが少ない形のときにチャネルの次元を partition に置く。
+同じ現象は、LLM の 1 トークンの decode でも起きる。以下では、隠れ次元の要素が並ぶ方向をチャネルと呼ぶ。1 トークンでトークンを partition に置くと、128 本のうち 1 本しか使わない。同じリポジトリの nki-roofline のカーネルでは、隠れ次元 8192 の要素ごとの演算が、[トークンを partition に置くと 1 トークンでも 453.8 µs かかり、チャネルを partition に置くと 13.9 µs で済んだ](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-roofline/README.md)。この 2 つの値は nki-roofline のカーネルと測り方での値で、上の表の `elementwise_gate` の値とは直接比べられない。要素ごとの演算では、トークンが少ない形のときにチャネルの次元を partition に置く。
 
 # access pattern は表現のための API
 
 ふつうの NumPy 風のスライスでは書けない読み方を表すのが、access pattern である。access pattern は、テンソルの要素を 1 次元に並べたアドレスの上で、どの順に、どの間隔で要素を読むかを、入れ子のループとして書く。各次元は、何要素進むかと何回繰り返すかの組で表す。
 
-この本のカーネルでは、疎な行の章の [`gather_rows`](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/models.py#L78-L79) が、次の `dma_copy` で access pattern を使う。
+この本のカーネルでは、疎な行の章の [`gather_rows`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/models.py#L78-L79) が、次の `dma_copy` で access pattern を使う。
 
 ```python
     nisa.dma_copy(dst=t, src=table.ap(pattern=[[D, P], [1, D]], offset=0, vector_offset=ix, indirect_dim=0),

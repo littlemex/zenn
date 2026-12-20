@@ -24,7 +24,7 @@ Python の `time.perf_counter()` で実行の呼び出しを挟むと、測っ�
             rec.update(correct=ok, max_rel_err=err, device_us_mean=b.mean_ms * 1e3, device_us_min=b.min_ms * 1e3, iterations=b.iterations)
 ```
 
-[workshop.py の run](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/workshop.py#L250-L254)
+[workshop.py の run](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py#L250-L254)
 
 1 行目は、NEFF を 1 回実行する。NEFF は、コンパイラが書き出す実行形式のファイルである。2 行目と 3 行目は、出力を NumPy の配列に戻し、NumPy で計算した参照の答えと比べる。4 行目は、最初の 5 回を慣らしとして捨て、続く 20 回を装置の時計で測る。最初の数回を捨てるのは、初回の実行にだけ乗る準備の時間を数字から外すためである。5 行目は、20 回の平均と最小をマイクロ秒に直して記録する。この本の表に載せる時間は、この平均である。
 
@@ -38,7 +38,7 @@ Python の `time.perf_counter()` で実行の呼び出しを挟むと、測っ�
 
 3 つ目は、仕事が本当に行われたかの確認である。コンパイラは、結果に影響しない命令を省くことがある。同じ値を何度も足すだけのような測定用のカーネルを書くと、繰り返しが畳まれて、時間が仕事の量に比例しなくなることがある。そこから出した FLOPS が仕様の何倍にもなれば気づけるが、もっともらしい範囲に収まると気づけない。
 
-この本の [workshop.py](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/workshop.py) は、すべてのケースで出力を NumPy の答えと比べてから時間を測る。答えが合わないケースは、時間と一緒に `correct=False` と記録され、summarize.py がその名前を出して終了コード 1 で終わる。繰り返しの回数が答えに掛かる `matmul_rate` のようなケースは、繰り返しが省かれれば答えが合わなくなる。同じ結果を書き直すだけの繰り返しは、省かれても答えが変わらないので、答えの比較だけでは確かめられない。答えを比べられない純粋な測定用のカーネルでは、別の確かめ方を使う。同じリポジトリの別の測定である [nki-roofline](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-roofline/README.md) は、プロファイラの記録から行列積の命令の数と HBM から読んだバイト数を数え、期待した値と一致することを確かめてから時間を使う。もう 1 つの強い確かめ方は、仕事を 2 倍、4 倍にしたときに、固定の約 16 µs を除いた時間も 2 倍、4 倍に伸びるかを見ることである。
+この本の [workshop.py](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py) は、すべてのケースで出力を NumPy の答えと比べてから時間を測る。答えが合わないケースは、時間と一緒に `correct=False` と記録され、summarize.py がその名前を出して終了コード 1 で終わる。繰り返しの回数が答えに掛かる `matmul_rate` のようなケースは、繰り返しが省かれれば答えが合わなくなる。同じ結果を書き直すだけの繰り返しは、省かれても答えが変わらないので、答えの比較だけでは確かめられない。答えを比べられない純粋な測定用のカーネルでは、別の確かめ方を使う。同じリポジトリの別の測定である [nki-roofline](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-roofline/README.md) は、プロファイラの記録から行列積の命令の数と HBM から読んだバイト数を数え、期待した値と一致することを確かめてから時間を使う。もう 1 つの強い確かめ方は、仕事を 2 倍、4 倍にしたときに、固定の約 16 µs を除いた時間も 2 倍、4 倍に伸びるかを見ることである。
 
 # プロファイラの 2 つの階層
 
@@ -63,7 +63,7 @@ Python の `time.perf_counter()` で実行の呼び出しを挟むと、測っ�
 
 # neuron-explorer で 1 回の実行を記録する
 
-デバイスの側の記録は、NEFF を 1 つ指定して取る。この本のリポジトリでは、[nki-roofline の run.sh](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-roofline/run.sh#L64-L76) が、全部のケースについて記録を取る手順をそのまま持っている。
+デバイスの側の記録は、NEFF を 1 つ指定して取る。この本のリポジトリでは、[nki-roofline の run.sh](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-roofline/run.sh#L64-L76) が、全部のケースについて記録を取る手順をそのまま持っている。
 
 ```bash
     ( cd "$d" \
@@ -75,7 +75,7 @@ Python の `time.perf_counter()` で実行の呼び出しを挟むと、測っ�
 
 `capture` は NEFF を 1 回実行し、命令ごとの記録を NTFF という形式のファイル `p.ntff` に書く。`NEURON_RT_VISIBLE_CORES` で、どの論理コアで動かすかを決める。run.sh は 1 つのチップで同時に 2 つの記録を取らないように、チップの最初の論理コアを順番に使う。同じチップの別のコアが HBM を使っていると、帯域を分け合って時間が変わるからである。
 
-`view` は、同じ NEFF と NTFF から、2 種類の出力を作る。`--output-format summary-json` は、実行全体の要約の数字を 1 つの JSON にする。`--output-format json` は、命令と DMA の 1 つずつの記録を JSON にする。命令ごとの JSON は大きいので、[bench.py の extract](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-roofline/bench.py#L96-L126) が、エンジンごと、DMA のキューごとの忙しい区間だけを抜き出して `compact.json` に残す。
+`view` は、同じ NEFF と NTFF から、2 種類の出力を作る。`--output-format summary-json` は、実行全体の要約の数字を 1 つの JSON にする。`--output-format json` は、命令と DMA の 1 つずつの記録を JSON にする。命令ごとの JSON は大きいので、[bench.py の extract](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-roofline/bench.py#L96-L126) が、エンジンごと、DMA のキューごとの忙しい区間だけを抜き出して `compact.json` に残す。
 
 手元で記録を取るには、nki-roofline の run.sh を 1 回流す。全部のケースの NEFF と記録ができる。
 

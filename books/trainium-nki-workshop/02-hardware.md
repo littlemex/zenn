@@ -175,7 +175,7 @@ def matmul(at, b):
     return out
 ```
 
-[kernels/basics.py の matmul](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/basics.py#L76-L95)
+[kernels/basics.py の matmul](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/basics.py#L76-L95)
 
 引数の `at` と `b` は HBM にある入力である。`at` は形が `[K, M]` の行列で、計算したいのは $\mathrm{at}^{\top} \times b$ である。`at` を転置した形で渡すのは、TensorE が、足し合わせる軸の $K$ をパーティションの側に並べた入力を必要とするからである。`b` は形が `[K, N]` で、$K$ は 128 の倍数、$M$ は 128 以下、$N$ は 512 以下、入力は BF16 で出力は FP32 という前提である。抜き出しでは、この前提を書いた docstring を省いた。
 

@@ -30,7 +30,7 @@ $$
 
 例えば、$x$ を読み、2 倍し、1 を足して書くという 2 段の要素ごとの演算を考える。演算が 2 つなので、中間の結果は 2 倍した結果の 1 つだけである。入力、中間の結果、出力はどれも同じ大きさなので、そのバイト数を $B$ と書くと、分けた場合は $B + 2B + B = 4B$、融合した場合は $B + B = 2B$ を運ぶ。帯域から決まる時間の下限は、融合した場合に分けた場合の半分になる。カーネルの時間が帯域で決まっているなら、実測の比もこれに近づく。
 
-この予想を [`two_step`](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/extras.py#L29-L54) というカーネルで確かめた。
+この予想を [`two_step`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/extras.py#L29-L54) というカーネルで確かめた。
 
 ```python
 def two_step(a, scratch, mode="fused"):
@@ -84,7 +84,7 @@ roofline の言葉で言い直すと、融合は演算の回数を変えずに�
 
 # HBM の往復を入れたカーネルと融合したカーネル
 
-`two_step` は、中間の結果が 32 MiB と大きく、帯域で決まる例だった。次に、中間の結果が小さい例を測る。行列積のあとに relu をかけるカーネル [`mm_relu`](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/combine.py#L17-L44) を 2 通りに書いた。2 通りとも 1 つのカーネルの中に入れたので、起動の時間は同じである。違いは、行列積の結果を HBM に往復させるかどうかと、往復の前に PSUM から SBUF へ写す命令が要るかどうかである。
+`two_step` は、中間の結果が 32 MiB と大きく、帯域で決まる例だった。次に、中間の結果が小さい例を測る。行列積のあとに relu をかけるカーネル [`mm_relu`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/combine.py#L17-L44) を 2 通りに書いた。2 通りとも 1 つのカーネルの中に入れたので、起動の時間は同じである。違いは、行列積の結果を HBM に往復させるかどうかと、往復の前に PSUM から SBUF へ写す命令が要るかどうかである。
 
 2 通りのデータの通り道を先に図で示す。
 
@@ -117,7 +117,7 @@ def mm_relu(xt, w, scratch, mode="fused"):
 
 計算するのは $h = \mathrm{relu}(x^{\top} w)$ である。`xt` は $[K, T]$ で、$T$ 個のトークンの入力を転置した形、`w` は $[K, N]$ の重みである。`scratch` は HBM の上の $[T, N]$ の置き場で、往復させる場合だけ使う。
 
-[`_load_stationary`](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/combine.py#L17-L44) は、`xt` を 128 行ずつ SBUF の $[128, K/128, T]$ の配列に読み込む関数である。
+[`_load_stationary`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/combine.py#L17-L44) は、`xt` を 128 行ずつ SBUF の $[128, K/128, T]$ の配列に読み込む関数である。
 
 ```python
 def _load_stationary(xt):
@@ -147,7 +147,7 @@ $K = 8{,}192$、$T = 128$、$N = 512$ で、入力は BF16 である。`two_step
 
 融合した場合は、HBM を往復させた場合と比べて 6.9 µs、約 6% 短かった。
 
-同じ比較は [nki-roofline](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-roofline/README.md) にもある。nki-roofline のカーネルは、$128 \times 512$ の結果を 64 回足し込む行列積のあとに relu をかける。nki-roofline の値は neuron-explorer のデバイスの時間で、融合した場合が 24.7 µs、HBM を往復させた場合が 30.6 µs である。差は 5.9 µs で、往復させた場合の約 19% にあたり、この章の 6.9 µs と近い。測り方が違うので、全体の時間はこの章の値と直接は比べず、差だけを並べた。カーネル全体の時間が短いほど、同じ程度の差が占める割合は大きくなる。
+同じ比較は [nki-roofline](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-roofline/README.md) にもある。nki-roofline のカーネルは、$128 \times 512$ の結果を 64 回足し込む行列積のあとに relu をかける。nki-roofline の値は neuron-explorer のデバイスの時間で、融合した場合が 24.7 µs、HBM を往復させた場合が 30.6 µs である。差は 5.9 µs で、往復させた場合の約 19% にあたり、この章の 6.9 µs と近い。測り方が違うので、全体の時間はこの章の値と直接は比べず、差だけを並べた。カーネル全体の時間が短いほど、同じ程度の差が占める割合は大きくなる。
 
 ![融合と HBM 往復の時間の棒グラフ。mm_relu は融合した場合が 114.8 µs、HBM を往復させた場合が 121.7 µs。rmsnorm_qkv はトークン 1 個で 41.3 と 44.5 µs、トークン 128 個で 42.0 と 57.1 µs](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/fusion-measured.png)
 

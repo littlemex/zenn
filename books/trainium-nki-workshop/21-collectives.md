@@ -71,7 +71,7 @@ busbw は、ring で送るバイト数を仮定して時間を正規化した値
 
 # collectives.sh で nccom-test を回す
 
-測定は、`collectives.sh` の次の [2 重のループ](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/collectives.sh#L16-L25)で回す。ループの中のコメントは、スクリプトのものをそのまま載せている。
+測定は、`collectives.sh` の次の [2 重のループ](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/collectives.sh#L16-L25)で回す。ループの中のコメントは、スクリプトのものをそのまま載せている。
 
 ```bash
 for op in $OPS; do
@@ -88,7 +88,7 @@ done
 
 外側のループが集団通信の種類、内側のループが rank の数である。`-r` が rank の数、`-d bf16` がデータの型である。`-b 8 -e 512M -f 4` は、メッセージの大きさを 8 バイトから 4 倍ずつ 512 MiB まで増やす指定である。`-n 20 -w 5` は、各大きさで 5 回の warm-up (測らない空回し) のあとに 20 回を測る指定である。`--report-to-json-file` で、大きさごとの結果を JSON に残す。
 
-rank の数で割り切れない大きさは、nccom-test が失敗として報告する。測りたい範囲には影響しないので、[結果をまとめるスクリプト](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/summarize.py#L22-L26)は busbw の無い行を捨てる。残った行から、大きさ、平均の時間、busbw を読む。nccom-test は内部で neuron-bench を呼ぶので、スクリプトの先頭で Neuron のツールの置き場を `PATH` に足している。
+rank の数で割り切れない大きさは、nccom-test が失敗として報告する。測りたい範囲には影響しないので、[結果をまとめるスクリプト](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/summarize.py#L22-L26)は busbw の無い行を捨てる。残った行から、大きさ、平均の時間、busbw を読む。nccom-test は内部で neuron-bench を呼ぶので、スクリプトの先頭で Neuron のツールの置き場を `PATH` に足している。
 
 この本の測定は、次のコマンドでほかのケースとまとめて流した。
 

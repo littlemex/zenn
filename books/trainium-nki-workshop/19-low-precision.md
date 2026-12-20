@@ -45,7 +45,7 @@ BF16 は、指数部を FP32 と同じ 8 ビットに残し、仮数部だけを
         nisa.nc_matmul(dst=ps, stationary=s, moving=m, accumulate=i > 0, perf_mode=mode)
 ```
 
-これは、あとの節で使う [TensorE の演算性能を測るカーネル](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/shapes.py#L105-L108)の一部である。この抜き出しの 1 行目が、PSUM のバンクを FP32 で取っている。入力の `s` と `m` が BF16 でも FP8 でも、足し込む先は FP32 である。
+これは、あとの節で使う [TensorE の演算性能を測るカーネル](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/shapes.py#L105-L108)の一部である。この抜き出しの 1 行目が、PSUM のバンクを FP32 で取っている。入力の `s` と `m` が BF16 でも FP8 でも、足し込む先は FP32 である。
 
 一方、入力と転送をどこまで低精度にしてよいかは、ハードウェアではなくモデルの側の判断で決まる。重みを FP8 にしてよいか、activation を FP8 にしてよいか、softmax の指数のような精度に敏感な計算を FP32 のまま残すか、は精度を測って決める。たとえば flash attention の章のカーネルは、FP32 の PSUM のスコアから指数を計算し、その結果を BF16 にして TensorE の transpose に渡している。このとき BF16 にした時点の丸めの誤差は戻らない。PSUM で FP32 に積むのは、そのあとの足し込みで誤差が重なるのを防ぐためで、入力の丸めを取り消すものではない。
 
@@ -91,7 +91,7 @@ def matmul_rate(st, mv, reps=1024, double_fp8=False):
     nisa.dma_copy(dst=m, src=mv)
 ```
 
-[1024 回の行列積](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/shapes.py#L94-L104)のカーネルは、BF16 と FP8 で同じコードを使う。型は入力の配列の型でだけ変わる。`workshop.py` の側では、値を $-2$ から $2$ の整数にしてから型を変えている。小さな整数は BF16 でも FP8 E4M3 でも誤差なく表せるので、1024 回積んだ結果を NumPy と許容誤差 $10^{-6}$ で比べられる。
+[1024 回の行列積](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/shapes.py#L94-L104)のカーネルは、BF16 と FP8 で同じコードを使う。型は入力の配列の型でだけ変わる。`workshop.py` の側では、値を $-2$ から $2$ の整数にしてから型を変えている。小さな整数は BF16 でも FP8 E4M3 でも誤差なく表せるので、1024 回積んだ結果を NumPy と許容誤差 $10^{-6}$ で比べられる。
 
 trn2.48xlarge の物理コア 1 個で、固定したイメージと nrtpy 2.36.47、LNC=2 の環境で、デバイスの時計で 20 回の平均を測った結果が次の表である。時間には 1 回の起動の約 16 µs を含む。
 
@@ -133,7 +133,7 @@ NKI のタイルは、最初の次元を partition、それ以降の次元を fr
             tol=1e-6, double_fp8=dbl)
 ```
 
-[double_row の入力と答え合わせ](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/workshop.py#L123-L131)では、入力を $[128, 2, 128]$ と $[128, 2, 512]$ で作り、NumPy の答えを `einsum("pkm,pkn->mn")` で出している。添字の p と k の両方で足すので、partition の 128 と free の 2 をまとめて縮約することになり、カーネルの計算と同じ式になる。
+[double_row の入力と答え合わせ](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py#L123-L131)では、入力を $[128, 2, 128]$ と $[128, 2, 512]$ で作り、NumPy の答えを `einsum("pkm,pkn->mn")` で出している。添字の p と k の両方で足すので、partition の 128 と free の 2 をまとめて縮約することになり、カーネルの計算と同じ式になる。
 
 double_row は通常のモードと同じ時間で 2 倍の行を縮約するので、演算性能は通常のモードの 2 倍の約 143 TFLOPS になる。測った約 143 TFLOPS は、NeuronCore-v3 1 個の公開の cFP8 の 158 TFLOPS の約 91% にあたる。BF16 でも、測った約 72 TFLOPS は公開の 79 TFLOPS の約 91% にあたる。どちらの測定値も、起動の約 16 µs を含んだ時間から出している。メモリの節と同じように `copy_f512` の 15.9 µs を固定の時間として引くと、時間は約 224 µs になり、BF16 で約 77 TFLOPS、double_row で約 153 TFLOPS、どちらも公開の値の約 97% になる。公開の値は roofline の演算の上限で、この測定はその上限の 91% から 97% に届いている。
 
@@ -172,7 +172,7 @@ FP4 の行列積を持つ GPU は、compute-bound の prefill や大きなバッ
 
 # メモリの側で低精度が効く量
 
-memory-bound のカーネルでは、低精度の効き目は読むバイト数の側に現れるが、この章の測定では、1 回の DMA が小さくなるとバイト数の比ほどには時間が縮まなかった。これを確かめるために、同じ要素数の配列を FP32、BF16、FP8 で HBM から読むだけのカーネル [`stream_dtype`](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/extras.py#L62-L74) を用意した。
+memory-bound のカーネルでは、低精度の効き目は読むバイト数の側に現れるが、この章の測定では、1 回の DMA が小さくなるとバイト数の比ほどには時間が縮まなかった。これを確かめるために、同じ要素数の配列を FP32、BF16、FP8 で HBM から読むだけのカーネル [`stream_dtype`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/extras.py#L62-L74) を用意した。
 
 ```python
     n, _, F = a.shape
@@ -190,7 +190,7 @@ memory-bound のカーネルでは、低精度の効き目は読むバイト数�
     return out
 ```
 
-入力は $[64, 128, 1024]$ で、1 回の DMA が $128 \times 1024$ 要素のタイルを 1 枚運ぶ。DMA で読んだタイルは SBUF の 8 個の置き場に順に入り、偶数回目と奇数回目で発行するキューを分けている。各タイルの先頭の列だけを足し合わせて答えにしているので、VectorE の仕事はタイル 1 枚につき $[128, 1]$ の 2 命令で、3 つの型で同じである。型による時間の差は読み込みの側から出る。[3 つの型のケース](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/workshop.py#L182-L184)は、この同じカーネルに型だけを変えた入力を渡す。TensorE の測定と同じ条件で測った結果は次のとおりである。
+入力は $[64, 128, 1024]$ で、1 回の DMA が $128 \times 1024$ 要素のタイルを 1 枚運ぶ。DMA で読んだタイルは SBUF の 8 個の置き場に順に入り、偶数回目と奇数回目で発行するキューを分けている。各タイルの先頭の列だけを足し合わせて答えにしているので、VectorE の仕事はタイル 1 枚につき $[128, 1]$ の 2 命令で、3 つの型で同じである。型による時間の差は読み込みの側から出る。[3 つの型のケース](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py#L182-L184)は、この同じカーネルに型だけを変えた入力を渡す。TensorE の測定と同じ条件で測った結果は次のとおりである。
 
 | ケース | 全体のバイト数 | 1 回の DMA | 時間 | 起動の 16 µs を除いた帯域 |
 |---|---|---|---|---|

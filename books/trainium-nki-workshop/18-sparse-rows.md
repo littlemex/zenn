@@ -30,7 +30,7 @@ def gather_rows(table, idx):
     return out
 ```
 
-[行を集めるカーネル](https://github.com/https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/models.py#L68-L82)は 3 回の DMA でできている。1 回目は行の番号を SBUF の `ix` に読む。2 回目が本題で、表を `table.ap(...)` という access pattern で読む。
+[行を集めるカーネル](https://github.com/https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/models.py#L68-L82)は 3 回の DMA でできている。1 回目は行の番号を SBUF の `ix` に読む。2 回目が本題で、表を `table.ap(...)` という access pattern で読む。
 
 access pattern は、HBM のどの番地をどの順に読むかを書く記法である。表の列の数を $D$ とすると、`pattern=[[D, P], [1, D]]` は 2 段の繰り返しで、外側は「$D$ 要素ずつ進みながら $P = 128$ 回」、内側は「1 要素ずつ進みながら $D$ 回」を意味する。これだけなら表の先頭から 128 行を順に読むことになる。`vector_offset=ix` と `indirect_dim=0` を足すと、0 番目の次元である外側の繰り返しの位置が、決まった間隔ではなく `ix` の値で決まる。partition $p$ は表の `ix[p]` 行目を読むことになり、1 回の DMA で表のばらばらな 128 行が SBUF の 128 個の partition にそろう。3 回目の DMA は結果を HBM に書き戻すだけである。
 
@@ -60,7 +60,7 @@ indirect DMA は、読む番地が実行時にしか分からない。そのた�
             lambda a, blk=blk: a.reshape(a.shape[0], 128, blk // 4)[:, :, 0:1].sum(0), tol=1e-4, block_bytes=blk, queues=2)
 ```
 
-[命令の大きさを変えるケース](https://github.com/https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/workshop.py#L171-L174)は、DMA の章のケースに 128 KiB、512 KiB、2 MiB の 3 点を足したものである。ケースの名前は、`stream_b` の後ろが `block_bytes`、`q` の後ろが起動の列の本数である。物理コア 1 個で、起動の列を 2 本にした結果を並べると次のとおりである。帯域は、32 MiB つまり約 33.6 MB を、起動の固定の費用の約 16 µs を除いた時間で割って出した。たとえば 64 KiB の行は、33.6 MB を $261.8 - 16 = 245.8$ µs で割って約 137 GB/s である。GB は $10^9$ バイトである。
+[命令の大きさを変えるケース](https://github.com/https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py#L171-L174)は、DMA の章のケースに 128 KiB、512 KiB、2 MiB の 3 点を足したものである。ケースの名前は、`stream_b` の後ろが `block_bytes`、`q` の後ろが起動の列の本数である。物理コア 1 個で、起動の列を 2 本にした結果を並べると次のとおりである。帯域は、32 MiB つまり約 33.6 MB を、起動の固定の費用の約 16 µs を除いた時間で割って出した。たとえば 64 KiB の行は、33.6 MB を $261.8 - 16 = 245.8$ µs で割って約 137 GB/s である。GB は $10^9$ バイトである。
 
 | `block_bytes` | 1 命令のバイト数 | 命令の数 | 時間 | 帯域 |
 |---|---|---|---|---|
@@ -96,7 +96,7 @@ indirect DMA は、読む番地が実行時にしか分からない。そのた�
         nisa.tensor_tensor(dst=acc, data1=acc, data2=c, op=nl.add, engine=nisa.engine.vector)
 ```
 
-[使う塊だけを読むカーネル](https://github.com/https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/extras.py#L162-L171)の `contiguous` は、$j$ 番目に読む塊の番号 $2j$ がコンパイルのときに決まっている場合である。塊ごとに、indirect ではない普通の DMA 1 回で連続した 128 行を読み、2 本の起動の列に交互に載せる。`indirect` は、塊の 128 行の番号を入力の `idx` の $j$ 列目から実行時に受け取る場合で、使う行が実行時に決まるときの形にあたる。`gather_rows` と同じ access pattern に、`vector_offset=ix[:, j:j + 1]` で $j$ 番目の塊の 128 行の番号を渡す。`workshop.py` は `idx` に `contiguous` と同じ 1 つおきの塊の行の番号を入れるので、2 通りは同じ行を読む。どちらも、読んだ塊の最初の列を VectorE で `acc` に足し、塊が本当に届いたことを NumPy の答えと比べて確かめる。読んだ塊を置く SBUF の場所 `ring` は 4 個を順に使い回す。
+[使う塊だけを読むカーネル](https://github.com/https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/extras.py#L162-L171)の `contiguous` は、$j$ 番目に読む塊の番号 $2j$ がコンパイルのときに決まっている場合である。塊ごとに、indirect ではない普通の DMA 1 回で連続した 128 行を読み、2 本の起動の列に交互に載せる。`indirect` は、塊の 128 行の番号を入力の `idx` の $j$ 列目から実行時に受け取る場合で、使う行が実行時に決まるときの形にあたる。`gather_rows` と同じ access pattern に、`vector_offset=ix[:, j:j + 1]` で $j$ 番目の塊の 128 行の番号を渡す。`workshop.py` は `idx` に `contiguous` と同じ 1 つおきの塊の行の番号を入れるので、2 通りは同じ行を読む。どちらも、読んだ塊の最初の列を VectorE で `acc` に足し、塊が本当に届いたことを NumPy の答えと比べて確かめる。読んだ塊を置く SBUF の場所 `ring` は 4 個を順に使い回す。
 
 | 使う塊 | 読むバイト数 | `contiguous` | `indirect` |
 |---|---|---|---|
@@ -126,7 +126,7 @@ indirect DMA は、読む番地が実行時にしか分からない。そのた�
                   dge_mode=nisa.dge_mode.swdge)
 ```
 
-[まとめて集めるカーネル](https://github.com/https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/extras.py#L185-L191)は、行の番号を $[128, M]$ で受け取り、access pattern の外側の繰り返しを $128\,M$ 回にする。
+[まとめて集めるカーネル](https://github.com/https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/extras.py#L185-L191)は、行の番号を $[128, M]$ で受け取り、access pattern の外側の繰り返しを $128\,M$ 回にする。
 
 集めた行の並び方には決まりがあり、出力の partition $p$ に `idx[p, 0]` から `idx[p, M - 1]` の行が並ぶのではない。1 行の要素の数を $S$、集める行の通し番号を $r = 0, 1, \ldots, 128\,M - 1$ とする。$r$ 番目の行は、行の番号を `idx[r % 128, r // 128]` から取り、`out[r // M, (r % M) * S : (r % M + 1) * S]` に入る。たとえば $M = 4$ のとき、$r = 0, 1, 2, 3$ の行は `idx[0, 0]`、`idx[1, 0]`、`idx[2, 0]`、`idx[3, 0]` が指す行で、この 4 行が出力の partition 0 に左から並ぶ。$r = 4, 5, 6, 7$ の行は `idx[4, 0]` から `idx[7, 0]` が指す行で、出力の partition 1 に並ぶ。行の番号は `idx` の partition の向きに先に進み、書き先は 1 つの partition を左から順に埋めてから次の partition に進む。この 2 つの順番が違うので、`workshop.py` の答えは `table[idx.T.reshape(-1)].reshape(128, -1)` と、行の番号を転置してから並べている。この book が固定したイメージでは、`vector_offset` を 2 次元にしたこの形のケースは、$M = 1, 4, 16$ のどれも NumPy の答えと一致した。
 
@@ -153,7 +153,7 @@ $[8192, 512]$ の FP32 の表、つまり 1 行 2 KiB の行で、$M$ を変え�
     nisa.tensor_copy(dst=c, src=d[:, (reps - 1) % 2, F:F + 1], engine=nisa.engine.vector)
 ```
 
-[数えるカーネル](https://github.com/https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/extras.py#L208-L211)は、SBUF に置いた $[128, F]$ の FP32 に `nonzero_with_count` を 16 回当てる。入力は、要素の約 75% を 0 にした乱数である。命令は 0 でない要素の番号を並べ、その後ろの位置 $F$ に個数を書く。最後の 1 回の個数を取り出して NumPy の答えと比べる。この命令は GpSimd という汎用のエンジンで動き、NeuronCore-v3 では partition 0、16、32、…、112 の 8 個だけを処理する。ほかの partition の出力は最初に入れた $-1$ のまま残るので、`workshop.py` の答えも 16 の倍数の partition だけに個数を入れている。
+[数えるカーネル](https://github.com/https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/extras.py#L208-L211)は、SBUF に置いた $[128, F]$ の FP32 に `nonzero_with_count` を 16 回当てる。入力は、要素の約 75% を 0 にした乱数である。命令は 0 でない要素の番号を並べ、その後ろの位置 $F$ に個数を書く。最後の 1 回の個数を取り出して NumPy の答えと比べる。この命令は GpSimd という汎用のエンジンで動き、NeuronCore-v3 では partition 0、16、32、…、112 の 8 個だけを処理する。ほかの partition の出力は最初に入れた $-1$ のまま残るので、`workshop.py` の答えも 16 の倍数の partition だけに個数を入れている。
 
 `count_nonzero_f512`、`count_nonzero_f2048`、`count_nonzero_f8192` の 16 回の時間と、そこから起動の固定の費用の約 16 µs を引いて 16 で割った 1 回あたりの時間は次のとおりである。たとえば $F = 512$ では $(45.4 - 16) \div 16 \approx 1.8$ µs である。ここでの 1 回は、$[128, F]$ の入力に命令を 1 回当てることで、処理されるのは 8 個の partition である。
 

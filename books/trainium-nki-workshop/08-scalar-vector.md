@@ -61,7 +61,7 @@ def activation(a, op="relu"):
     return out
 ```
 
-[kernels/basics.py の activation](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/basics.py#L98-L107)
+[kernels/basics.py の activation](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/basics.py#L98-L107)
 
 `op` の文字列から NKI の関数を選び、`nisa.activation` の `op` に渡している。relu は負の値を 0 にする関数、silu はシグモイド関数 $\sigma$ を使った $x \cdot \sigma(x)$、gelu は Transformer でよく使われる滑らかな関数、exp は指数関数、square は 2 乗である。`data=x` が入力で、`dst=y` が書き込み先である。ここでは `scale` と `bias` を省いたので、倍率は 1、足す値は 0 になる。
 
@@ -82,7 +82,7 @@ def add(a, b):
     return out
 ```
 
-[kernels/basics.py の add](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/basics.py#L21-L31)
+[kernels/basics.py の add](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/basics.py#L21-L31)
 
 `data1` と `data2` が 2 つの入力で、`op=nl.add` で足し算を選ぶ。`engine=nisa.engine.vector` は、この命令を VectorE で実行することを指定する。
 
@@ -101,7 +101,7 @@ VectorE で実行できる命令のうち、この本に出てくるものを表
 
 # 時間を測る
 
-この節では、ScalarE と VectorE の命令 1 回の時間を、2 通りの測り方で出す。1 つはこの本のケースで、もう 1 つは同じリポジトリの [nki-roofline](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-roofline/README.md) である。どちらもデバイスの時間を測るが、測る単位と起動の扱いが違うので、命令 1 回の時間に直すときに引く値も違う。
+この節では、ScalarE と VectorE の命令 1 回の時間を、2 通りの測り方で出す。1 つはこの本のケースで、もう 1 つは同じリポジトリの [nki-roofline](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-roofline/README.md) である。どちらもデバイスの時間を測るが、測る単位と起動の扱いが違うので、命令 1 回の時間に直すときに引く値も違う。
 
 | 測り方 | 測る単位 | カーネルの起動の時間 | 命令 1 回の時間に直すときに引く値 |
 |---|---|---|---|
@@ -135,7 +135,7 @@ copy は、値をそのまま写す命令で、関数をかける命令より約
 
 PSUM から読むと、SBUF から読むより約 4 µs 短かった。行列積の結果を PSUM から直接読んで関数をかけても、時間は増えないことが分かる。
 
-もう 1 つの測定として、この本の [two_engines](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/combine.py#L47-L75) のカーネルの ScalarE だけを動かすケースがある。$[128, 512]$ の FP32 に relu を 256 回かけ、1 つの物理コアで 102.0 µs だった。起動の 16 µs を引いて 256 回で割ると、命令 1 回は $(102.0 - 16) \div 256 \approx 0.34$ µs である。このカーネルは入力 3 つの DMA、memset 2 回、出力 2 つの DMA を含み、コピーのカーネルより前後の仕事が多いので、0.34 µs は多めに出た値である。1 つの物理コアで測ったこの値は、論理コア 1 個で測った nki-roofline の値とほぼ同じである。
+もう 1 つの測定として、この本の [two_engines](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/combine.py#L47-L75) のカーネルの ScalarE だけを動かすケースがある。$[128, 512]$ の FP32 に relu を 256 回かけ、1 つの物理コアで 102.0 µs だった。起動の 16 µs を引いて 256 回で割ると、命令 1 回は $(102.0 - 16) \div 256 \approx 0.34$ µs である。このカーネルは入力 3 つの DMA、memset 2 回、出力 2 つの DMA を含み、コピーのカーネルより前後の仕事が多いので、0.34 µs は多めに出た値である。1 つの物理コアで測ったこの値は、論理コア 1 個で測った nki-roofline の値とほぼ同じである。
 
 「2 つの演算器の役割」の表の 1.2 GHz と 1 サイクル 128 要素から素朴に見積もると、512 列の命令 1 回は $512 \div 1.2\,\text{GHz} \approx 0.43$ µs になる。公開の値をこう読むなら、0.43 µs は時間の下限のはずである。ところが 2 つの測定は約 0.33 µs と約 0.34 µs で、この下限より短い。したがって、1 サイクルに 1 列という読み方は、この命令の時間の下限としては使えない。読み方のどこが実際と違うのかは、公開の文書からは確かめられなかった。この本では、ScalarE の命令 1 回の時間として、512 列で約 0.33 µs という測定の値を使う。
 
@@ -165,7 +165,7 @@ def act_sequence(a, ops=("relu",), reps=256):
     return out
 ```
 
-[kernels/extras.py の act_sequence](https://github.com/littlemex/awsome-aws-neuron/blob/226d40737c14144b51258f84bbdd8fc1a4097b0b/micro-benchmarks/nki-workshop/kernels/extras.py#L13-L26)
+[kernels/extras.py の act_sequence](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/extras.py#L13-L26)
 
 `P` は 128 で、`ACTS` は関数の名前から NKI の関数を引く辞書である。どちらも extras.py の先頭で定義している。`ops` は関数の名前の組で、`i` 番目の命令は `ops[i % len(ops)]` の関数を使う。`ops=("relu",)` なら relu を 256 回続け、`ops=("relu", "exp")` なら relu と exp を命令ごとに交互にかける。書き込み先の `y` は 2 つの区画を持ち、命令ごとに交互に書く。出力には、最後の命令が書いた区画を写す。
 
