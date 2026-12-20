@@ -1,5 +1,5 @@
 ---
-title: "低精度と量子化で trn2 の TensorE と HBM をどう使うか"
+title: "低精度と量子化で TensorE と HBM をどう使うか"
 ---
 
 # はじめに
@@ -71,7 +71,7 @@ $$
 
 外れ値を含むまとまりだけが粗くなり、ほかのまとまりは自分の範囲に合った細かい目盛りを保てる。この考え方を規格にしたものが、microscaling を略した MX の形式である。MX では、まとまりを 32 要素にし、スケールを指数部だけの 8 ビット、つまり 2 のべき乗で持つ。スケールのぶんの追加は 32 要素に 8 ビットで、1 要素あたり 0.25 ビットにとどまる。MXFP8 は 1 要素 8 ビットに 0.25 ビット、MXFP4 は 4 ビットに 0.25 ビットになる。
 
-# trn2 の TensorE は型でどれだけ速くなるか
+# TensorE は型でどれだけ速くなるか
 
 ここからが trn2 の話である。公開されている [Trainium2 の仕様](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/platforms/arch/neuron-hardware/trainium2.html)では、1 チップの dense の演算性能は FP8 で 1,299 TFLOPS、BF16 で 667 TFLOPS である。1 チップには NeuronCore-v3 が 8 個あるので、1 個あたり FP8 で約 162 TFLOPS、BF16 で約 83 TFLOPS になる。仕様に FP4 の行は無い。
 
@@ -129,7 +129,7 @@ double_row のモードでは、縮約する次元を partition の 128 と、fr
 
 ここから言えるのは、trn2 で FP8 の演算性能を得るには、量子化した重みを置くだけでなく、行列積のタイルを $[128, 2, X]$ の形に並べ直すカーネルが要るということである。データの並べ方がタイリングと layout の章の話と同じくらい性能を決める。
 
-# MX の行列積は Trainium3 から
+# MX 形式の行列積を持つコアと持たないコア
 
 trn2 の NeuronCore-v3 は、MX の形式の行列積を持たない。NKI 0.7 の `nki.isa.nc_matmul_mx` と `nki.isa.quantize_mx` は、どちらも説明に「Available only on NeuronCore-v4 and newer」とあり、NeuronCore-v4 は Trainium3 のコアである。
 
@@ -137,7 +137,7 @@ trn2 の NeuronCore-v3 は、MX の形式の行列積を持たない。NKI 0.7 �
 
 ここで大事なのは、Trainium3 でも MXFP4 と MXFP8 の演算の速さが同じという点である。MXFP4 にすると重みのバイト数は MXFP8 の約半分になるが、TensorE の時間は縮まない。MXFP4 が効くのは、重みの読み込みで時間が決まる memory-bound のカーネルと、重みを HBM に載せる容量の側である。
 
-# サービングで MXFP4 のモデルを trn2 に載せると何が起きるか
+# MX 形式を持たないコアに MXFP4 のモデルを載せると何が起きるか
 
 カーネルの外から見るために、vLLM の Neuron の対応を見る。[vLLM Neuron の機能ガイド](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/vllm-neuron/docs/guides/features-guide.html)には、MXFP4 は Trainium3 の gpt-oss だけに対応し、Trainium2 では worker が `mxfp4` の指定を起動時のエラーで拒み、gpt-oss は BF16 に戻して動く、と書かれている。Trainium2 での重みの量子化は、ModelOpt で較正した checkpoint を読む FP8 の静的な量子化である。KV キャッシュは、これとは別に `kv_cache_dtype` で FP8 にできる。
 
@@ -160,8 +160,40 @@ FP4 の行列積を持つ GPU は、compute-bound の prefill や大きなバッ
 
 trn2 の側でできることは、FP8 の checkpoint を用意して重みのバイト数を BF16 の半分にすることと、行列積のカーネルを double_row の形に並べて TensorE の FP8 の速さを使うことである。それでも FP4 の 2 倍の差は残る。FP4 で配られたモデルを速く動かすことが目的なら、MX の行列積を持つ Trainium3 か、FP4 の行列積を持つ GPU を選ぶことになる。
 
-<!-- NEED-CASE: HBM copy of the same element count in fp32 / bf16 / fp8 (time ratio vs bytes ratio), one physical core, to show the memory side of low precision with our own numbers. -->
+# メモリの側で低精度が効く量
+
+ここまでは TensorE の側を見てきた。memory-bound のカーネルでは、低精度の効き目は読むバイト数の側に現れる。これを確かめるために、同じ要素数の配列を fp32、bf16、fp8 で HBM から読むだけのカーネル `stream_dtype` を用意した。[stream_dtype の本体](https://github.com/littlemex/awsome-aws-neuron/blob/b643b1794ed2d4a01b0990a0bd26861c4490deae/micro-benchmarks/nki-workshop/kernels/extras.py#L62-L74)は次のとおりである。
+
+```python
+    n, _, F = a.shape
+    ring = nl.ndarray((P, 8, F), dtype=a.dtype, buffer=nl.sbuf)
+    c = nl.ndarray((P, 1), dtype=nl.float32, buffer=nl.sbuf)
+    acc = nl.ndarray((P, 1), dtype=nl.float32, buffer=nl.sbuf)
+    nisa.memset(dst=acc, value=0.0)
+    for i in range(n):
+        nisa.dma_copy(dst=ring[:, i % 8, :], src=a[i], dge_mode=nisa.dge_mode.hwdge,
+                      engine=nisa.engine.sync if i % 2 == 0 else nisa.engine.scalar)
+        nisa.tensor_copy(dst=c, src=ring[:, i % 8, 0:1], engine=nisa.engine.vector)
+        nisa.tensor_tensor(dst=acc, data1=acc, data2=c, op=nl.add, engine=nisa.engine.vector)
+    out = nl.ndarray((P, 1), dtype=nl.float32, buffer=nl.shared_hbm)
+    nisa.dma_copy(dst=out, src=acc)
+    return out
+```
+
+入力は $[64, 128, 1024]$ で、1 回の DMA が $128 \times 1024$ 要素のタイルを 1 枚運ぶ。DMA は 8 個の置き場に順に入り、偶数回目と奇数回目で発行するキューを分けている。各タイルの先頭の列だけを足し合わせて答えにしているので、VectorE の仕事は小さく、時間はほぼ読み込みで決まる。[3 つの型のケース](https://github.com/littlemex/awsome-aws-neuron/blob/b643b1794ed2d4a01b0990a0bd26861c4490deae/micro-benchmarks/nki-workshop/workshop.py#L182-L184)は、この同じカーネルに型だけを変えた入力を渡す。測った結果は次のとおりである。
+
+| ケース | 全体のバイト数 | 1 回の DMA | 時間 | 起動の 16 µs を除いた帯域 |
+|---|---|---|---|---|
+| `stream_dtype_fp32` | 32 MiB | 512 KiB | 103.1 µs | 約 385 GB/s |
+| `stream_dtype_bf16` | 16 MiB | 256 KiB | 64.5 µs | 約 346 GB/s |
+| `stream_dtype_fp8` | 8 MiB | 128 KiB | 53.4 µs | 約 224 GB/s |
+
+起動の固定の 16 µs を除くと、時間は 87.1 µs、48.5 µs、37.4 µs になる。fp32 に対する比は bf16 で 0.557、fp8 で 0.43 である。バイト数の比は 0.5 と 0.25 なので、bf16 はほぼバイト数どおりに縮むが、fp8 はバイト数の比ほどには縮まない。
+
+理由は、要素数を揃えたまま型を小さくすると、1 回の DMA が運ぶバイト数も小さくなることにある。fp32 のタイルは 512 KiB だが、fp8 のタイルは 128 KiB しかない。疎な行の章で見たとおり、2 本のキューで読むときの帯域は 1 回の DMA が 512 KiB で約 386 GB/s、256 KiB で約 361 GB/s、128 KiB で約 241 GB/s で、この表の 3 つの値とよく合う。命令の数は 3 つの型で同じ 64 回なので、命令ごとの固定の費用は型を小さくしても減らない。
+
+ここから言えるのは、fp8 で重みのバイト数を半分や 4 分の 1 にしても、DMA の 1 回の大きさを保たなければ時間はバイト数ほど減らないということである。fp8 の重みを読むカーネルでは、1 回の DMA で運ぶ要素数を bf16 のときの 2 倍に増やし、1 回あたりのバイト数を 512 KiB 以上に保つように並べ直す必要がある。
 
 # まとめ
 
-低精度にすると転送のバイト数は確実に減るが、TensorE が速くなるかは型とコアの世代で決まる。trn2 の NeuronCore-v3 では FP8 にしただけでは BF16 と同じ約 72 TFLOPS で、タイルを $[128, 2, X]$ に並べる double_row のモードで約 143 TFLOPS になった。MX の行列積は Trainium3 からで、vLLM Neuron は trn2 で MXFP4 を受け付けずに BF16 に戻すので、FP4 の行列積を持つ GPU と比べると、FP4 のモデルでは trn2 が演算と重みの読み込みの両方で不利になる。
+低精度にすると転送のバイト数は確実に減るが、TensorE が速くなるかは型とコアの世代で決まる。trn2 の NeuronCore-v3 では FP8 にしただけでは BF16 と同じ約 72 TFLOPS で、タイルを $[128, 2, X]$ に並べる double_row のモードで約 143 TFLOPS になった。MX の行列積は Trainium3 からで、vLLM Neuron は trn2 で MXFP4 を受け付けずに BF16 に戻すので、FP4 の行列積を持つ GPU と比べると、FP4 のモデルでは trn2 が演算と重みの読み込みの両方で不利になる。メモリの側では、同じ要素数を fp8 で読むと fp32 の 0.43 倍の時間になったが、バイト数の比の 0.25 に届かなかったのは 1 回の DMA が 128 KiB に小さくなったからで、低精度の効き目を引き出すには DMA の大きさを保つ並べ方が要る。

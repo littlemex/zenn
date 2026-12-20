@@ -1,5 +1,5 @@
 ---
-title: "Trainium2 のハードウェア階層"
+title: "NeuronCore のハードウェア階層"
 ---
 
 # はじめに
