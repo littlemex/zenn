@@ -71,7 +71,7 @@ indirect DMA は、読む番地が実行時にしか分からない。そのた�
 | 8192 | 1 MiB | 32 | 99.3 µs | 約 403 GB/s |
 | 16384 | 2 MiB | 16 | 98.2 µs | 約 408 GB/s |
 
-![DMA の 1 命令の大きさごとの帯域。起動の列 2 本では 64 KiB で約 137 GB/s、256 KiB で約 361 GB/s、1 MiB 以上で約 403〜408 GB/s にそろう。起動の列 1 本では 64 KiB で約 70 GB/s](https://raw.githubusercontent.com/littlemex/figures/refs/heads/https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/ch18-dge-size.png)
+![DMA の 1 命令の大きさごとの帯域。起動の列 2 本では 64 KiB で約 137 GB/s、256 KiB で約 361 GB/s、1 MiB 以上で約 403〜408 GB/s にそろう。起動の列 1 本では 64 KiB で約 70 GB/s](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/ch18-dge-size.png)
 
 表から読み取れることは 2 つある。1 つ目に、1 命令が 512 KiB 以上になると、帯域は約 386〜408 GB/s になり、この book の測定で物理コア 1 個が HBM から読んだ帯域の約 400 GB/s に近づく。この約 400 GB/s は、256 MiB を 659.7 µs で読んだ測定の値で、16 µs を引かずに割ると約 407 GB/s、表と同じく 16 µs を引いて割ると約 417 GB/s である。どちらも測定で出た値であり、ハードウェアの上限そのものではない。1 命令が 512 KiB から 2 MiB のこの範囲では、命令の数を 64 個から 16 個に減らしても、時間は 102.9 µs から 98.2 µs までしか変わらない。
 
@@ -104,7 +104,7 @@ indirect DMA は、読む番地が実行時にしか分からない。そのた�
 | 4 | 4 MiB | 29.4 µs | 33.7 µs |
 | 8 | 8 MiB | 39.4 µs | 43.6 µs |
 
-![重みの使う塊の数と時間。contiguous は 24.5、29.4、39.4 µs、indirect は 28.8、33.7、43.6 µs で、どちらも塊 1 個あたり約 2.5 µs ずつ増え、indirect はいつも約 4.3 µs 長い](https://raw.githubusercontent.com/littlemex/figures/refs/heads/https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/ch18-live-blocks.png)
+![重みの使う塊の数と時間。contiguous は 24.5、29.4、39.4 µs、indirect は 28.8、33.7、43.6 µs で、どちらも塊 1 個あたり約 2.5 µs ずつ増え、indirect はいつも約 4.3 µs 長い](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/ch18-live-blocks.png)
 
 `contiguous` は、塊を 2 個から 8 個に増やすと $39.4 - 24.5 = 14.9$ µs 増える。増えた塊は 6 個なので、塊 1 個あたり $14.9 \div 6 \approx 2.5$ µs である。1 MiB を 2.5 µs で読むので約 420 GB/s になる。増え方から出したこの値は起動の費用の置き方によらず、前の節の 1 MiB の命令の約 403 GB/s や、256 MiB の測定の約 407〜417 GB/s と同じ水準である。塊が 2〜8 個のこの範囲では、読む塊を 1 個減らすごとに時間が約 2.5 µs 減る。
 
