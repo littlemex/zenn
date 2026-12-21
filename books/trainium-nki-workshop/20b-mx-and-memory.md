@@ -20,7 +20,7 @@ NeuronCore-v4 の TensorE は、[MXFP8 と MXFP4 のどちらでも 315 TFLOPS](
 
 MXFP4 で配られた gpt-oss を trn2 の vLLM Neuron で動かすと、MXFP4 だった重みは BF16 になり、その重みを読むバイト数は MXFP4 のままの場合の約 3.8 倍になる。
 
-vLLM Neuron では、[MXFP4 は Trainium3 の gpt-oss だけに対応する](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/vllm-neuron/docs/guides/features-guide.html)。Trainium2 では worker が `mxfp4` の指定を拒み、gpt-oss は BF16 に戻して動く。1 要素 4.25 ビットの重みが 16 ビットになるので、$16 \div 4.25 \approx 3.8$ より、HBM に載せる重みも、decode で 1 トークンごとに読む重みも、MXFP4 のままの場合の約 3.8 倍のバイト数になる。第 45 章 と第 48 章で見たとおり、decode の FFN は重みの読み込みで時間が決まる。重みの読み込みだけで時間が決まると仮定すると、1 トークンの時間の比は約 3.8 倍が上限になる。この章の後半の測定のとおり、1 回の DMA が小さいときは、時間の比はバイト数の比より小さくなる。
+vLLM Neuron では、[MXFP4 は Trainium3 の gpt-oss だけに対応する](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/vllm-neuron/docs/guides/features-guide.html)。Trainium2 では worker が `mxfp4` の指定を拒み、gpt-oss は BF16 に戻して動く。1 要素 4.25 ビットの重みが 16 ビットになるので、$16 \div 4.25 \approx 3.8$ より、HBM に載せる重みも、decode で 1 トークンごとに読む重みも、MXFP4 のままの場合の約 3.8 倍のバイト数になる。第 49 章 と第 52 章で見たとおり、decode の FFN は重みの読み込みで時間が決まる。重みの読み込みだけで時間が決まると仮定すると、1 トークンの時間の比は約 3.8 倍が上限になる。この章の後半の測定のとおり、1 回の DMA が小さいときは、時間の比はバイト数の比より小さくなる。
 
 # GPU と比べるときの公平な見方
 

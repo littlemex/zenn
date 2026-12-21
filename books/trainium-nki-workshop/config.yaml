@@ -17,8 +17,9 @@ chapters:
   - 06a-first-kernel-basics
   - 06b-launch-cost
   - 07a-dma-basics
-  - 07b-dma-model
-  - 07c-dma-partitions-layout
+  - 07b-dma-queue-sweep
+  - 07c-dma-model
+  - 07d-dma-partitions-layout
   - 08a-tensore-array
   - 08b-tensore-matmul-psum
   - 08c-tensore-rate
@@ -29,7 +30,8 @@ chapters:
   - 10a-fusion-bytes
   - 10b-fusion-latency
   - 11a-rmsnorm-qkv-kernel
-  - 11b-rmsnorm-qkv-scaling
+  - 11b-rmsnorm-qkv-token1
+  - 11c-rmsnorm-qkv-scaling
   - 12a-two-engines-basics
   - 12b-two-engines-overlap
   - 13a-profiler-basics
@@ -39,11 +41,13 @@ chapters:
   - 14b-tile-transfer-scaling
   - 14c-matmul-resident
   - 15a-contraction-reduction
-  - 15b-stationary-moving
-  - 15c-elementwise-layout
+  - 15b-aggregation-axis
+  - 15c-stationary-moving
+  - 15d-elementwise-layout
   - 16a-double-buffer
   - 16b-depth-sweep
   - 16c-unroll-and-psum
+  - 16d-instruction-stream-threshold
   - 17a-attention-score-cost
   - 17b-flash-attention-blocks
   - 17c-attention-kernel-front

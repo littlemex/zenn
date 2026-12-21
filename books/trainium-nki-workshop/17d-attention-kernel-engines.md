@@ -4,7 +4,7 @@ title: "attention の 1 ステップをエンジンごとに見積もる"
 
 # はじめに
 
-第 43 章 で、クエリのブロックとキーのブロックの組 1 つにかかる時間が、系列の長さによらずほぼ一定であることを見た。この章では、1 ステップの残りの命令を読み、TensorE、ScalarE、DMA のそれぞれにかかる時間を見積もって、この一定の時間がどこから来ているのかを確かめる。
+第 47 章 で、クエリのブロックとキーのブロックの組 1 つにかかる時間が、系列の長さによらずほぼ一定であることを見た。この章では、1 ステップの残りの命令を読み、TensorE、ScalarE、DMA のそれぞれにかかる時間を見積もって、この一定の時間がどこから来ているのかを確かめる。
 
 # models.attention の後半を読む
 
@@ -31,12 +31,12 @@ title: "attention の 1 ステップをエンジンごとに見積もる"
     return out
 ```
 
-[kernels/models.py の attention の後半](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/models.py#L136-L155) から引用した。割り引きの倍率 $\alpha$ を ScalarE で計算する。`data=m` に `bias=neg` を足して指数を取れば $e^{m - m'}$ になる。続けて指数の和を更新する。次に計算する $p V$ はキーの方向に縮約するので、partition がキーになるように `p` を 128 列ずつ 4 回 TensorE で転置して `pT` を作り、結果は PSUM に出るので VectorE で SBUF に写す。そのあと、4 つの 128 キーの小片について `pT` を stationary、バリューの小片を moving にした行列積を PSUM の `po` に積み上げる。`accumulate=t > 0` は、第 32 章 で見た、最初だけ上書きして残りを足す指定である。出力を更新し、最大値を置き換えて次のブロックへ進む。すべてのキーのブロックが終わったら `l` の逆数を取って `o` に掛け、$o / \ell$ を作る。割り算はクエリのブロックごとに 1 回だけで、ブロックごとには行わない。
+[kernels/models.py の attention の後半](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/models.py#L136-L155) から引用した。割り引きの倍率 $\alpha$ を ScalarE で計算する。`data=m` に `bias=neg` を足して指数を取れば $e^{m - m'}$ になる。続けて指数の和を更新する。次に計算する $p V$ はキーの方向に縮約するので、partition がキーになるように `p` を 128 列ずつ 4 回 TensorE で転置して `pT` を作り、結果は PSUM に出るので VectorE で SBUF に写す。そのあと、4 つの 128 キーの小片について `pT` を stationary、バリューの小片を moving にした行列積を PSUM の `po` に積み上げる。`accumulate=t > 0` は、第 34 章 で見た、最初だけ上書きして残りを足す指定である。出力を更新し、最大値を置き換えて次のブロックへ進む。すべてのキーのブロックが終わったら `l` の逆数を取って `o` に掛け、$o / \ell$ を作る。割り算はクエリのブロックごとに 1 回だけで、ブロックごとには行わない。
 
 すでに埋め込まれている工夫が 3 つ見える。割り算を最後まで遅らせ、正規化前の出力を積み上げてから 1 回だけ逆数を掛けること。$1/\sqrt{d}$ を掛ける、最大値を引く、指数を取る、行の和を取るという 4 つを ScalarE の 1 命令にまとめ、VectorE の負担を増やさないこと。転置する `p` を bf16 にして、PSUM に出る結果も SBUF に写す量も半分にすることである。
 
 ![models.attention の 1 ステップの命令を、依存の順に縦に並べた図。TensorE の QK から始まり、VectorE の最大値、ScalarE の exp と行の和、TensorE の 4 回の transpose、VectorE のコピー、TensorE の 4 回の pv、VectorE の出力の更新までが 1 本につながる](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/flash-chain-ja.png)
-*図 44-1: models.attention の 1 ステップ、命令を依存の順に並べる*
+*図 48-1: models.attention の 1 ステップ、命令を依存の順に並べる*
 
 図のとおり、1 ステップの命令はほとんどが前の命令の結果を使う。最大値を取るにはスコアが要り、指数を取るには新しい最大値が要り、transpose には `p` が要り、$p V$ には `pT` が要り、出力の更新には `po` と $\alpha$ が要る。依存のない仕事ならエンジンどうしで重なるが、ここでは計算の命令が前の命令の結果を待つので重ならず、時間が足し合わさる。さらに、次のステップの `mn` から後ろは前のステップが書いた `m` を使うので、同じクエリのブロックの中では最大値の更新から後ろはステップどうしも順番にしか進めない。
 
@@ -47,7 +47,7 @@ title: "attention の 1 ステップをエンジンごとに見積もる"
 :::
 
 :::message
-**問い**: 1 ステップの TensorE は 512 列の行列積 1 回と 128 列の transpose 4 回、128 列の行列積 4 回を合わせて 1536 列、ScalarE は 512 列の指数関数 1 回、DMA はキーの 128 KiB が 1 命令、バリューの 32 KiB が 4 命令である。これらを実機の別のケースの時間から見積もり、第 43 章 で取り出した 1 ステップの実測と比べるには、どのケースの、どの値を使えばよいだろうか。
+**問い**: 1 ステップの TensorE は 512 列の行列積 1 回と 128 列の transpose 4 回、128 列の行列積 4 回を合わせて 1536 列、ScalarE は 512 列の指数関数 1 回、DMA はキーの 128 KiB が 1 命令、バリューの 32 KiB が 4 命令である。これらを実機の別のケースの時間から見積もり、第 47 章 で取り出した 1 ステップの実測と比べるには、どのケースの、どの値を使えばよいだろうか。
 :::
 
 :::details 答えの一例

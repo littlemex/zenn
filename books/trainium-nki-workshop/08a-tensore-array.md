@@ -13,7 +13,7 @@ title: "TensorE の systolic array"
 NeuronCore-v3 の TensorE は、[積和のセルを $128 \times 128$ 個、格子に並べた回路](https://awsdocs-neuron.readthedocs-hosted.com/en/v2.33.1/nki/guides/architecture/trainium2_arch.html)で、2.4 GHz で動く。積和のセルは英語で processing element と呼ばれ、以下では PE と書く。PE を格子に並べ、データを次の PE へ 1 サイクルごとに手渡しながら計算する回路を systolic array と呼ぶ。systolic は心臓の拍動を指す言葉で、データが脈打つように進むことから来ている。公開されている演算性能は、dense な行列積で BF16 が 79 TFLOPS、cFP8 が 158 TFLOPS である。この章では BF16 を中心に測る。
 
 ![TensorE の PE 格子。stationary が格子に 1 回読み込まれて置かれたまま、moving が列ごとに流れ込み、下から出た和が PSUM に入る](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/tensore-pe-grid-ja.png)
-*図 16-1: TensorE の PE 格子*
+*図 17-1: TensorE の PE 格子*
 
 TensorE は、2 つの行列を役割の違う 2 つの入力として受け取る。置く側の `stationary` は、PE の格子に 1 回読み込まれ、命令の間ずっと置かれたままになる。流す側の `moving` は、列が順に格子に流し込まれる。どちらも最初の次元はパーティションの次元である。TensorE は、stationary と moving の同じパーティションにある値どうしを掛け、その積をパーティションの次元に沿って足し合わせる。以下ではこの次元を縮約の次元と呼ぶ。stationary を $[K, M]$、moving を $[K, N]$ とすると、命令 1 回で $M \times N$ の結果を計算する。
 
@@ -21,7 +21,7 @@ $$
 C_{mn} = \sum_{k=0}^{K-1} S_{km}\, V_{kn}
 $$
 
-ここで $S$ が stationary、$V$ が moving、$C$ が結果である。$K$ と $M$ は 128 まで、$N$ は 512 までという[大きさの上限](https://awsdocs-neuron.readthedocs-hosted.com/en/v2.33.1/nki/guides/architecture/trainium_inferentia2_arch.html)がある。図 16-1 のとおり、moving の列は 1 サイクルに 1 本ずつ、行ごとに 1 サイクルずつずれて格子に入る。各 PE は、流れてきた moving の値と自分に置かれた stationary の値を掛け、上の PE から来た途中の和に足して下へ渡す。いちばん下から出た和が PSUM に入る。縮約の次元が格子の行の数より長い行列は、行の数ごとのタイルに分け、2 枚目以降のタイルの命令では、和が 1 枚目と同じ PSUM のマスに足し込まれる。この足し込みの仕組みは 第 17 章 で詳しく扱う。
+ここで $S$ が stationary、$V$ が moving、$C$ が結果である。$K$ と $M$ は 128 まで、$N$ は 512 までという[大きさの上限](https://awsdocs-neuron.readthedocs-hosted.com/en/v2.33.1/nki/guides/architecture/trainium_inferentia2_arch.html)がある。図 17-1 のとおり、moving の列は 1 サイクルに 1 本ずつ、行ごとに 1 サイクルずつずれて格子に入る。各 PE は、流れてきた moving の値と自分に置かれた stationary の値を掛け、上の PE から来た途中の和に足して下へ渡す。いちばん下から出た和が PSUM に入る。縮約の次元が格子の行の数より長い行列は、行の数ごとのタイルに分け、2 枚目以降のタイルの命令では、和が 1 枚目と同じ PSUM のマスに足し込まれる。この足し込みの仕組みは 第 18 章 で詳しく扱う。
 
 続けて出す行列積の命令の間隔は、[おおよそ $\max(N, 64)$ サイクル](https://awsdocs-neuron.readthedocs-hosted.com/en/v2.33.1/nki/guides/architecture/trainium_inferentia2_arch.html)である。$N$ は moving の列の数である。この式では、moving の列が 64 本より少なくても、命令 1 回は 64 サイクルかかる。この式は Trainium と Inferentia2 向けの目安で、この章では NeuronCore-v3 でも同じ式が成り立つと仮定し、次の節の実測で確かめる。
 
@@ -83,9 +83,9 @@ matmul_k128_m128_n512       true       0.2       15.9          17.1            8
 ［ア］は 80.2、［イ］は 1.2、［ウ］は大きい、［エ］は起動である。
 
 ![命令1回の行列積の時間。TensorEの下限0.2µs、起動の目安15.9µs、実測17.1µsがほぼ重なる](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/matmul-launch-ja.png)
-*図 16-2: 命令 1 回の行列積の下限・起動・実測*
+*図 17-2: 命令 1 回の行列積の下限・起動・実測*
 
-実測の 17.1 µs は、起動の目安 15.9 µs とほぼ同じ高さで、TensorE の時間の下限 0.2 µs とは 2 桁違う。このカーネルは、行列積の前後に、入力を SBUF へ運ぶ DMA と結果を HBM へ書く DMA も出しており、実測にはその時間も混ざっている。それでも、TensorE 自身の計算時間がどれだけ小さいかは、この 1 桁 2 桁の差からはっきり分かる。命令の数を増やして TensorE の計算そのものを測る方法は 第 18 章 で扱う。
+実測の 17.1 µs は、起動の目安 15.9 µs とほぼ同じ高さで、TensorE の時間の下限 0.2 µs とは 2 桁違う。このカーネルは、行列積の前後に、入力を SBUF へ運ぶ DMA と結果を HBM へ書く DMA も出しており、実測にはその時間も混ざっている。それでも、TensorE 自身の計算時間がどれだけ小さいかは、この 1 桁 2 桁の差からはっきり分かる。命令の数を増やして TensorE の計算そのものを測る方法は 第 19 章 で扱う。
 :::
 
 # 結果の考察

@@ -4,7 +4,7 @@ title: "attention カーネルの前半を命令ごとに読む"
 
 # はじめに
 
-第 42 章 で、online softmax のカーネルの実測が、演算とメモリの転送から出した下限から遠く離れていることを見た。演算と転送の量だけでは説明がつかないので、この章では、クエリのブロックとキーのブロックの組ごとに出る命令のうち前半を 1 つずつ読み、どの命令がどのエンジンで動くかを確かめる。後半は次の章で読む。
+第 46 章 で、online softmax のカーネルの実測が、演算とメモリの転送から出した下限から遠く離れていることを見た。演算と転送の量だけでは説明がつかないので、この章では、クエリのブロックとキーのブロックの組ごとに出る命令のうち前半を 1 つずつ読み、どの命令がどのエンジンで動くかを確かめる。後半は次の章で読む。
 
 # models.attention の前半を読む
 
@@ -33,7 +33,7 @@ title: "attention カーネルの前半を命令ごとに読む"
             nisa.activation(dst=p, op=nl.exp, data=ps, bias=neg, scale=scale, reduce_op=nl.add, reduce_res=rs)
 ```
 
-[kernels/models.py の attention の前半](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/models.py#L116-L135) から、行末のコメントを除いて引用した。外側のループはクエリを 128 個ずつ進め、$[d, 128]$ として SBUF に読み込む。第 35 章 で見たとおり、ヘッドの次元 $d$ が partition に来る。続けて、クエリのブロックが持ち歩く `m`、`l`、`o` を用意する。`m` は最大値で最初は $-3 \times 10^{38}$ という小さな値、`l` は指数の和、`o` は正規化前の出力で、どちらも 0 にしておく。
+[kernels/models.py の attention の前半](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/models.py#L116-L135) から、行末のコメントを除いて引用した。外側のループはクエリを 128 個ずつ進め、$[d, 128]$ として SBUF に読み込む。第 37 章 で見たとおり、ヘッドの次元 $d$ が partition に来る。続けて、クエリのブロックが持ち歩く `m`、`l`、`o` を用意する。`m` は最大値で最初は $-3 \times 10^{38}$ という小さな値、`l` は指数の和、`o` は正規化前の出力で、どちらも 0 にしておく。
 
 内側のループはキーを 512 個ずつ進める。TensorE がクエリを stationary、キーを moving にした行列積を行い、PSUM に $[128, 512]$ のスコアを書く。まだ $1/\sqrt{d}$ は掛けていない。VectorE がキーの方向に最大値を取り、`scalar_tensor_tensor` が 1 命令で、ブロックの最大値に $1/\sqrt{d}$ を掛けてこれまでの最大値 `m` の大きいほうを取り、新しい最大値 `mn` にする。最後の `activation` は、PSUM のスコア `ps` に `scale` を掛けて `bias` の `neg` を足し、指数関数を取り、同じ命令の中でキーの方向の和を `rs` に書く。4 つの演算を 1 命令にまとめているので、ScalarE は PSUM を 1 回読むだけで済む。
 
@@ -48,11 +48,11 @@ title: "attention カーネルの前半を命令ごとに読む"
 :::
 
 :::details 答えの一例
-$S = 512$ はクエリブロック 4 個とキーブロック 1 個で 4 ステップ、$S = 2048$ はクエリブロック 16 個とキーブロック 4 個で 64 ステップである。第 42 章 と同じ 2 つのケースの `device_us_mean` をこのステップ数で割れば、$S$ によらず 1 ステップあたりの時間が近いかどうかが分かる。
+$S = 512$ はクエリブロック 4 個とキーブロック 1 個で 4 ステップ、$S = 2048$ はクエリブロック 16 個とキーブロック 4 個で 64 ステップである。第 46 章 と同じ 2 つのケースの `device_us_mean` をこのステップ数で割れば、$S$ によらず 1 ステップあたりの時間が近いかどうかが分かる。
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドは 第 42 章 と同じ 2 つのケースを実行し、結果の JSON を `/tmp/nkiw-17c.jsonl` に書く。2 つ目のコマンドで、1 ステップあたりの時間を取り出す。
+付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドは 第 46 章 と同じ 2 つのケースを実行し、結果の JSON を `/tmp/nkiw-17c.jsonl` に書く。2 つ目のコマンドで、1 ステップあたりの時間を取り出す。
 
 ```bash
 cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-17c && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-17c:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r attention_s512 attention_s2048 2>/dev/null" | tee /tmp/nkiw-17c.jsonl

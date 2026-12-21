@@ -4,16 +4,16 @@ title: "expert の時間が重みのバイト数の下限から離れる理由"
 
 # はじめに
 
-第 46 章 で、ReLU² と SwiGLU の expert を物理コア 1 個で測ると、どちらも重みのバイト数で決まる下限の約 3 倍かかることを見た。この章では、その差の中身をトークンの数による違いと DMA の出し方の 2 つに分けて確かめ、ReLU² と SwiGLU をどう選ぶかを整理する。
+第 50 章 で、ReLU² と SwiGLU の expert を物理コア 1 個で測ると、どちらも重みのバイト数で決まる下限の約 3 倍かかることを見た。この章では、その差の中身をトークンの数による違いと DMA の出し方の 2 つに分けて確かめ、ReLU² と SwiGLU をどう選ぶかを整理する。
 
 # 達成した帯域とトークンの数の効き方
 
 ![expert の時間と重みのバイト数による下限の比較。ReLU² は下限 82 µs に対して T = 1 で 240 µs、T = 128 で 244 µs。SwiGLU は下限 124 µs に対して 339 µs と 344 µs。達成した帯域は ReLU² が約 150 GB/s、SwiGLU が約 156 GB/s](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/expert-bounds-ja.png)
-*図 47-1: expert の時間と重みのバイト数による下限の比較*
+*図 51-1: expert の時間と重みのバイト数による下限の比較*
 
 達成した帯域は、$T = 1$ の時間から起動の固定の費用の約 16 µs を除き、その時間で重みのバイト数を割った値である。行列積、活性化、transpose の時間も分母に入るカーネル全体の実効の値で、DMA だけの帯域ではない。ReLU² は約 150 GB/s、SwiGLU は約 156 GB/s になる。図から 3 つのことが読み取れる。
 
-1 つ目に、トークンの数 $T$ が 1 のときと 128 のときの差は約 5 µs しかない。$T$ を変えても DMA と行列積の命令の数は同じで、行列積 1 回の時間は stationary の列数が 1 でも 128 でも変わらないことが 第 16 章 の `matmul_k1024_m128_n512` と `matmul_k1024_m1_n512` が同じ 28.0 µs だったことから分かる。同じ重みを読むあいだに処理するトークンを 128 個に増やすと、1 トークンあたりの時間は ReLU² で 239.6 µs から $244.4 / 128 \approx 1.9$ µs に下がる。
+1 つ目に、トークンの数 $T$ が 1 のときと 128 のときの差は約 5 µs しかない。$T$ を変えても DMA と行列積の命令の数は同じで、行列積 1 回の時間は stationary の列数が 1 でも 128 でも変わらないことが 第 17 章 の `matmul_k1024_m128_n512` と `matmul_k1024_m1_n512` が同じ 28.0 µs だったことから分かる。同じ重みを読むあいだに処理するトークンを 128 個に増やすと、1 トークンあたりの時間は ReLU² で 239.6 µs から $244.4 / 128 \approx 1.9$ µs に下がる。
 
 2 つ目に、$T = 1$ で SwiGLU は ReLU² より $339.2 - 239.6 = 99.6$ µs 長い。増えた仕事は、gate の 16 MiB を読む 128 回の DMA とそれを掛ける 128 回の行列積で、16 MiB を 99.6 µs で割ると約 168 GB/s になる。この値はカーネル全体の約 150〜156 GB/s より 1 割ほど高く、gate の追加分には transpose や入出力の DMA が含まれないことと合う。重みのバイト数で決まる下限は SwiGLU が ReLU² の 1.5 倍だが、測った時間の比は $339.2 / 239.6 \approx 1.42$ 倍である。
 
@@ -25,7 +25,7 @@ title: "expert の時間が重みのバイト数の下限から離れる理由"
 
 DMA を 128 KiB に刻む影響は、読むだけのケースでも見える。同じ 32 MiB を 2 本のキューに交互に出して読むだけの時間は、第 13 章 の `stream_b8192_q2` が 99.3 µs、`stream_b1024_q2` が 155.3 µs だった。ReLU² の 239.6 µs は、この 155.3 µs よりさらに約 84 µs 長く、ここには行列積、活性化、transpose、PSUM から SBUF への写し、入出力の DMA がまとめて入っている。行列積だけなら最初の見積もりで約 60 µs なので、読み込みと行列積が重ならずに順に進めば差の大半を説明できるが、この章の測定は内訳を分けていない。
 
-下限との差を縮めるために試せるのは、第 38 章 と 第 13 章 で見た、重みの DMA を 1 回ずつではなくまとめて発行し、次の行列積が終わる前に次の重みを読み始めるやり方である。同じリポジトリの nki-roofline のベンチマークに、隠れ層の幅 8192、中間の幅 4096、FP8 の重みを 2 個の物理コアをまとめた論理コア 1 個で動かす別の expert があり、DMA を 1 本のキューにまとめる、2 乗を 512 列ごとに計算する、up の重みを 1 回の DMA で読む、down の重みを 1 回の DMA で 4 ブロック読むという 4 点を組み直した結果がある。組み直した後のケースの名前は `expert_relu2_i4096_tb1_tuned` と `expert_relu2_i4096_tb128_tuned` で、1 トークンでは 148.5 µs が 138.6 µs に、128 トークンでは 175.2 µs が 158.2 µs に[縮んだ](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-roofline/README.md#L76-L88)。この expert は幅もデータ型もコアの数もこの章のカーネルと違うので時間そのものは比べられないが、同じ重みを読む expert でも DMA の出し方と 2 乗を計算する場所を組み直すと、1 トークンで約 7%、128 トークンで約 10% 縮むことが分かる。4 つの変更のどれが効いたかは、この結果からは言えない。
+下限との差を縮めるために試せるのは、第 41 章 と 第 13 章 で見た、重みの DMA を 1 回ずつではなくまとめて発行し、次の行列積が終わる前に次の重みを読み始めるやり方である。同じリポジトリの nki-roofline のベンチマークに、隠れ層の幅 8192、中間の幅 4096、FP8 の重みを 2 個の物理コアをまとめた論理コア 1 個で動かす別の expert があり、DMA を 1 本のキューにまとめる、2 乗を 512 列ごとに計算する、up の重みを 1 回の DMA で読む、down の重みを 1 回の DMA で 4 ブロック読むという 4 点を組み直した結果がある。組み直した後のケースの名前は `expert_relu2_i4096_tb1_tuned` と `expert_relu2_i4096_tb128_tuned` で、1 トークンでは 148.5 µs が 138.6 µs に、128 トークンでは 175.2 µs が 158.2 µs に[縮んだ](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-roofline/README.md#L76-L88)。この expert は幅もデータ型もコアの数もこの章のカーネルと違うので時間そのものは比べられないが、同じ重みを読む expert でも DMA の出し方と 2 乗を計算する場所を組み直すと、1 トークンで約 7%、128 トークンで約 10% 縮むことが分かる。4 つの変更のどれが効いたかは、この結果からは言えない。
 
 # ワークショップ: 達成帯域をもう一度確かめる
 
@@ -38,11 +38,11 @@ DMA を 128 KiB に刻む影響は、読むだけのケースでも見える。�
 :::
 
 :::details 答えの一例
-$T = 1$ のケースから達成帯域を出し、$T = 128$ との時間の差をそのまま引き算で求める。ReLU² と SwiGLU を比べるには、$T = 1$ どうしの時間の比を取ればよい。どちらも 第 46 章 で使った 4 つのケースの `device_us_mean` だけで計算でき、新しいケースを測る必要はない。
+$T = 1$ のケースから達成帯域を出し、$T = 128$ との時間の差をそのまま引き算で求める。ReLU² と SwiGLU を比べるには、$T = 1$ どうしの時間の比を取ればよい。どちらも 第 50 章 で使った 4 つのケースの `device_us_mean` だけで計算でき、新しいケースを測る必要はない。
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドは 第 46 章 と同じ 4 つのケースを実行し、結果の JSON を `/tmp/nkiw-18c.jsonl` に書く。2 つ目のコマンドで、達成帯域と $T$ による差、活性化どうしの比を計算する。
+付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドは 第 50 章 と同じ 4 つのケースを実行し、結果の JSON を `/tmp/nkiw-18c.jsonl` に書く。2 つ目のコマンドで、達成帯域と $T$ による差、活性化どうしの比を計算する。
 
 ```bash
 cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-18c && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-18c:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r expert_relu2_t1 expert_relu2_t128 expert_swiglu_t1 expert_swiglu_t128 2>/dev/null" | tee /tmp/nkiw-18c.jsonl

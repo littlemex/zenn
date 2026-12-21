@@ -104,7 +104,7 @@ grid なしの速度の比は、grid 1 のケースと grid［ア］のケース
 ［ア］は 2、［イ］は 1.84、［ウ］は 1.64、［エ］は行列積である。
 
 ![論理コア 1 個で program を 1 つにしたときと 2 つにしたときの時間。行列積は 616 µs から 336 µs、256 MiB の読み込みは 660 µs から 403 µs、grid なしは grid 2 とほぼ同じ](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/grid-program-ja.png)
-*図 53-1: 論理コア 1 個で program を 1 つにしたときと 2 つにしたときの時間*
+*図 57-1: 論理コア 1 個で program を 1 つにしたときと 2 つにしたときの時間*
 
 grid なしの時間は grid 2 とほぼ同じで、`program_id` で仕事を分けるカーネルは grid を付けなくても 2 個の物理コアに分かれるという前の節の話と合っている。
 
