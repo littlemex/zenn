@@ -47,11 +47,11 @@ $\max$ は、2 つのうち大きい方を表す。この式は、演算と転�
 :::details 答えの一例
 $F$ が同じで $B$ だけが違う 2 つのカーネルを用意し、それぞれの演算強度を roofline の上に置いて、測る前に下限を予想する。そのうえで実測の時間を下限と比べる。
 
-この章では、同じ $2048 \times 2048 \times 2048$ の BF16 の行列積を 2 通りに書いたカーネルを使う。出力はどちらも FP32 で、$F = 2 \times 2048^3 \approx 1.72 \times 10^{10}$ FLOP である。
+この章では、同じ $2048 \times 2048 \times 2048$ の BF16 の行列積を 2 通りに書いたカーネルを使う。出力はどちらも FP32 で、$F = 2 \times 2048^3 \approx 1.72 \times 10^{10}$ FLOP である。どちらのカーネルも、2 つの入力の行列 `at` と `b` から、出力の行列 $c = \mathrm{at}^{\top} \times b$ を計算する。`at` と `b` はどちらも $2048 \times 2048$ の BF16 の行列である。`matmul_tiled` は出力を 128 行ずつ計算し、そのたびに `b` の全体を読み直すので、`b` を $2048 \div 128 = 16$ 回読む。`matmul_resident` は `b` の全体をコアの中のメモリに 1 回だけ読み込み、出力のすべての行でそれを使い回す。
 
 | ケース | 書き方 | $B$ | 演算強度 |
 |---|---|---|---|
-| `matmul_tiled_2048x2048x2048_grid1` | 右側の行列 `b` を 16 回読み直す | 約 $1.59 \times 10^{8}$ バイト | 約 108 |
+| `matmul_tiled_2048x2048x2048_grid1` | 入力の行列 `b` の全体を 16 回読み直す | 約 $1.59 \times 10^{8}$ バイト | 約 108 |
 | `matmul_resident_2048x2048x2048` | `b` をコアの中のメモリに 1 回だけ読み込む | 約 $3.36 \times 10^{7}$ バイト | 512 |
 
 ![測る前の予想。物理コア 1 個の roofline の上で、B が大きい書き方は分かれ目の左の転送で決まる側に、B が小さい書き方は分かれ目の右の演算で決まる側に置かれる](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/roof-predict-ja.png)
