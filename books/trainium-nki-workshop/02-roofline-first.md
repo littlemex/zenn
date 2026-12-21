@@ -36,34 +36,93 @@ $\max$ は、2 つのうち大きい方を表す。この式は、演算と転�
 
 # ワークショップ: 同じ行列積で B を変える
 
-行列積の演算強度の約 683 は、入力と出力をちょうど 1 回ずつ運ぶ理想の場合の値である。実際のカーネルは、書き方によって同じデータを何度も読み直し、$B$ が増える。ここでは、同じ $2048 \times 2048 \times 2048$ の BF16 の行列積を 2 通りに書いたカーネルを測り、$B$ の違いで下限と実測がどう動くかを確かめる。
+:::message alert
+**目標**: 演算の回数 $F$ が同じでも、運ぶバイト数 $B$ を変えると、下限を決める側が転送から演算へ入れ替わることを実機で確かめる。
+:::
 
-| ケース | 書き方 | $B$ | 演算強度 | 下限 |
-|---|---|---|---|---|
-| `matmul_tiled_2048x2048x2048_grid1` | 右側の行列 `b` を 16 回読み直す | 約 $1.59 \times 10^{8}$ バイト | 約 108 | 約 392 µs、転送で決まる |
-| `matmul_resident_2048x2048x2048` | `b` をコアの中のメモリに 1 回だけ読み込む | 約 $3.36 \times 10^{7}$ バイト | 512 | 約 217 µs、演算で決まる |
+:::message
+**問い**: 下限の式 $T \ge \max(F/P,\ B/BW)$ のうち、$B$ だけが下限を動かすことを確かめるには、どんなカーネルを用意して、何を比べればよいだろうか。
+:::
 
-どちらも $F = 2 \times 2048^3 \approx 1.72 \times 10^{10}$ FLOP で、出力は FP32 である。下限は、$F/P$ の約 217 µs と $B/BW$ の大きい方である。`matmul_tiled` の $B/BW$ は約 392 µs、`matmul_resident` の $B/BW$ は約 82 µs になる。$B$ の数え方は第 4 章でコードを読みながら説明する。
+:::details 答えの一例
+$F$ が同じで $B$ だけが違う 2 つのカーネルを用意し、それぞれの演算強度を roofline の上に置いて、測る前に下限を予想する。そのうえで実測の時間を下限と比べる。
 
-trn2.48xlarge のインスタンスの上で、次のコマンドで 2 つのケースを流す。リポジトリを取得してワークショップのディレクトリに移り、コンテナの中で `workshop.py run` に 2 つのケースの名前を渡す。
+この章では、同じ $2048 \times 2048 \times 2048$ の BF16 の行列積を 2 通りに書いたカーネルを使う。出力はどちらも FP32 で、$F = 2 \times 2048^3 \approx 1.72 \times 10^{10}$ FLOP である。
+
+| ケース | 書き方 | $B$ | 演算強度 |
+|---|---|---|---|
+| `matmul_tiled_2048x2048x2048_grid1` | 右側の行列 `b` を 16 回読み直す | 約 $1.59 \times 10^{8}$ バイト | 約 108 |
+| `matmul_resident_2048x2048x2048` | `b` をコアの中のメモリに 1 回だけ読み込む | 約 $3.36 \times 10^{7}$ バイト | 512 |
+
+![測る前の予想。物理コア 1 個の roofline の上で、B が大きい書き方は分かれ目の左の転送で決まる側に、B が小さい書き方は分かれ目の右の演算で決まる側に置かれる](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/roof-predict-ja.png)
+*図 2-3: 測る前の予想*
+
+図 2-3 のとおり、`b` を読み直す書き方は分かれ目の約 194 より左に、1 回だけ読む書き方は右に来る。$B$ の数え方は第 4 章でコードを読みながら説明する。確かめ方はほかにもある。たとえば、読み直しの回数を 16 回から 1 回まで段階的に変えるケースを並べれば、分かれ目を越える点を直接探せる。
+:::
+
+:::details テストコマンド
+付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドで 2 つのケースをコンテナの中で実行し、結果の JSON を `/tmp/nkiw-ch02.jsonl` に書く。2 つ目のコマンドで、その JSON から下限を計算し、実測と並べて表にする。
 
 ```bash
-git clone https://github.com/littlemex/awsome-aws-neuron.git
-cd awsome-aws-neuron && git checkout 341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5 && cd micro-benchmarks/nki-workshop
-mkdir -p /tmp/nkiw-roof && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-roof:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r matmul_tiled_2048x2048x2048_grid1 matmul_resident_2048x2048x2048 2>/dev/null"
+cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-ch02 && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-ch02:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r matmul_tiled_2048x2048x2048_grid1 matmul_resident_2048x2048x2048 2>/dev/null" | tee /tmp/nkiw-ch02.jsonl
 ```
 
-1 ケースにつき 1 行の JSON が出る。`correct` が `true` なら、デバイスの結果が NumPy の答えと決めた誤差の範囲で一致している。`device_us_mean` が、デバイスの時計で 20 回測った平均の時間で、単位は µs である。
+```bash
+python3 - <<'EOF'
+import json
+P, BW = 79e12, 407e9
+N = 2048
+F = 2 * N ** 3
+B = {
+    "matmul_tiled_2048x2048x2048_grid1": N * N * 2 + 16 * N * N * 2 + N * N * 4,
+    "matmul_resident_2048x2048x2048": N * N * (2 + 2 + 4),
+}
+print(f"P = {P / 1e12:.0f} TFLOPS, BW = {BW / 1e9:.0f} GB/s, ridge P/BW = {P / BW:.0f} FLOP/byte, F = {F / 1e9:.2f} GFLOP")
+print(f"{'case':36} {'correct':>7} {'B[MB]':>7} {'OI':>5} {'F/P[us]':>8} {'B/BW[us]':>9} {'bound[us]':>10} {'bound by':>9} {'measured[us]':>13} {'measured/bound':>15}")
+for line in open("/tmp/nkiw-ch02.jsonl"):
+    if not line.startswith("{"):
+        continue
+    r = json.loads(line)
+    b = B[r["case"]]
+    tf, tb = F / P * 1e6, b / BW * 1e6
+    bound = max(tf, tb)
+    t = r["device_us_mean"]
+    side = "compute" if tf >= tb else "memory"
+    print(f"{r['case']:36} {str(r['correct']):>7} {b / 1e6:7.1f} {F / b:5.0f} {tf:8.1f} {tb:9.1f} {bound:10.1f} {side:>9} {t:13.1f} {t / bound:15.2f}")
+EOF
+```
+:::
+
+コマンドの結果の一例を示す。1 行目は計算に使った値で、その下が 1 ケース 1 行の表である。`correct` が `True` なのは、デバイスの結果が NumPy の答えと決めた誤差の範囲で一致したことを表す。`F/P` と `B/BW` が下限の 2 つの項で、大きい方が `bound`、どちらの項で決まったかが `bound by` である。`measured` はデバイスの時計で 20 回測った平均で、最後の列は実測が下限の何倍かを表す。
+
+```text
+P = 79 TFLOPS, BW = 407 GB/s, ridge P/BW = 194 FLOP/byte, F = 17.18 GFLOP
+case                                 correct   B[MB]    OI  F/P[us]  B/BW[us]  bound[us]  bound by  measured[us]  measured/bound
+matmul_tiled_2048x2048x2048_grid1       True   159.4   108    217.5     391.6      391.6    memory         616.3            1.57
+matmul_resident_2048x2048x2048          True    33.6   512    217.5      82.4      217.5   compute         249.0            1.14
+```
+
+:::message
+**穴埋め問題**: 結果の表を読んで、空欄を埋めよう。
+
+`matmul_resident` は `matmul_tiled` に比べて $B$ が約［ア］分の 1 で、下限を決める項が［イ］から［ウ］に入れ替わった。実測の時間は約［エ］分の 1 になったが、下限の比の約 1.8 分の 1 より大きく縮んでいる。これは、`matmul_tiled` の実測が下限の［オ］倍で、`matmul_resident` の［カ］倍より下限から遠いからである。
+:::
+
+:::details 答えと解説
+［ア］は約 4.8、［イ］は転送の項 $B/BW$、［ウ］は演算の項 $F/P$、［エ］は約 2.5、［オ］は 1.57、［カ］は 1.14 である。
+
+![同じ行列積で B を変えたときの実測。matmul_tiled は演算強度 108 で上限 44 TFLOPS に対して実測 28 TFLOPS、matmul_resident は演算強度 512 で上限 79 TFLOPS に対して実測 69 TFLOPS。白抜きの印が上限、塗りの印が実測](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/roof-workshop-ja.png)
+*図 2-4: 同じ行列積で B を変えたときの実測*
+
+$B$ は 159.4 MB から 33.6 MB になり、$159.4 \div 33.6 \approx 4.8$ である。`matmul_tiled` では $B/BW$ の 391.6 µs が $F/P$ の 217.5 µs より大きいので、下限は転送で決まる。`matmul_resident` では $B/BW$ が 82.4 µs まで下がり、$F/P$ の 217.5 µs の方が大きくなる。図 2-4 で、白抜きの印が分かれ目の左の斜めの線から、右の水平な線へ移ったのがこの入れ替わりである。
+
+下限は 391.6 µs から 217.5 µs へ約 1.8 分の 1 になった。一方、実測は 616.3 µs から 249.0 µs へ、$616.3 \div 249.0 \approx 2.5$ 分の 1 になった。実測の方が大きく縮んだのは、2 つのカーネルで下限からの離れ方が違うからである。図 2-4 の白抜きと塗りの印の縦の間隔がその離れ方で、`matmul_tiled` は下限の 1.57 倍、`matmul_resident` は 1.14 倍だった。`b` を読み直す書き方は、$B$ を増やすだけでなく、下限から遠い時間の使い方もしている。
+:::
 
 # 結果の考察
 
-物理コア 1 個で測った平均は、`matmul_tiled_2048x2048x2048_grid1` が 616.3 µs、`matmul_resident_2048x2048x2048` が 249.0 µs だった。どちらも NumPy と一致した。性能 $F/T$ に直して roofline の上に置いたのが図 2-3 である。
+このワークショップから分かるのは、下限がハードウェアだけでなくカーネルの書き方でも決まることである。演算の回数が同じでも、`b` を 1 回だけ読むように書くと $B$ が約 4.8 分の 1 になり、カーネルは転送で決まる側から演算で決まる側へ移った。
 
-![同じ行列積で B を変えたときの実測。matmul_tiled は演算強度 108 で上限 44 TFLOPS に対して実測 28 TFLOPS、matmul_resident は演算強度 512 で上限 79 TFLOPS に対して実測 69 TFLOPS。白抜きの印が上限、塗りの印が実測](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/roof-workshop-ja.png)
-*図 2-3: 同じ行列積で B を変えたときの実測*
+もう 1 つ分かるのは、実測と下限の差が次に調べる所を教えることである。`matmul_resident` の差は 249.0 − 217.5 ≈ 32 µs で、このうち約 16 µs は、どのカーネルにもかかる起動の時間である。`matmul_tiled` の差は約 225 µs で、ずっと大きい。転送と演算がどれだけ重なっているか、1 回の転送の大きさで帯域が出ているかが、差の候補になる。
 
-1 つ目に分かるのは、下限がカーネルの書き方で変わることである。演算の回数はどちらも同じなのに、`b` を 1 回だけ読むように書くと $B$ が約 5 分の 1 になり、カーネルは転送で決まる側から演算で決まる側へ移った。時間も 616.3 µs から 249.0 µs へ、約 2.5 分の 1 に縮んだ。
-
-2 つ目に分かるのは、下限と実測の差の大きさが、次に調べる所を教えることである。`matmul_resident` の実測は下限の約 217 µs より 32 µs 長い。このうち約 16 µs は、どのカーネルにもかかる起動の時間である。`matmul_tiled` の実測は下限の約 392 µs より約 224 µs 長く、差がずっと大きい。転送と演算がどれだけ重なっているか、1 回の転送の大きさで帯域が出ているかが、差の候補になる。
-
-この差を切り分けるには、上の式だけでは足りない。実際のコアの演算器は 1 つではなく、行列積をする演算器、要素ごとの演算をする演算器、データを運ぶ仕組みが別々にあり、メモリも容量と帯域の違う複数のメモリに分かれている。カーネルの演算も、行列積のあとに正規化をするように、複数が並ぶ。どの部品の仕事が下限を決め、部品どうしが互いを待つと時間がどれだけ延びるかを考えるには、先にコアの作りを知る必要がある。次の章でハードウェアの作りを見て、第 4 章でこの章の 2 つのケースをコードから数え直し、第 5 章で部品ごとの下限に広げる。
+この差を切り分けるには、この章の式だけでは足りない。実際のコアの演算器は 1 つではなく、行列積をする演算器、要素ごとの演算をする演算器、データを運ぶ仕組みが別々にあり、メモリも容量と帯域の違う複数のメモリに分かれている。カーネルの演算も、行列積のあとに正規化をするように、複数が並ぶ。どの部品の仕事が下限を決め、部品どうしが互いを待つと時間がどれだけ延びるかを考えるには、先にコアの作りを知る必要がある。次の章でハードウェアの作りを見て、第 4 章でこの章の 2 つのケースをコードから数え直し、第 5 章で部品ごとの下限に広げる。
