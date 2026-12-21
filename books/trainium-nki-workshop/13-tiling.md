@@ -168,7 +168,7 @@ TensorE と DMA の 2 つの上限に、答えに必要な最小の転送量か�
                 nisa.nc_matmul(dst=ps, stationary=s[:, k, :], moving=bs[:, k, ni * 512:(ni + 1) * 512], accumulate=k > 0)
 ```
 
-[matmul_resident](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/extras.py#L39-L98) の前半である。$K$、$M$、$N$ を入力の形から取り出す最初の 2 行と、後半の PSUM から SBUF へのコピーと書き戻しは、`matmul_tiled` と同じなので省いた。
+[matmul_resident](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/extras.py#L85-L98) の前半である。$K$、$M$、$N$ を入力の形から取り出す最初の 2 行と、後半の PSUM から SBUF へのコピーと書き戻しは、`matmul_tiled` と同じなので省いた。
 
 2 行目から 4 行目で、`b` の全体を `[128, K/128, N]` の形で SBUF に読み込む。$K$ の 128 行ずつが 1 回の DMA で、1 命令で $128 \times 2048 \times 2$ バイト、つまり 512 KiB を運ぶ。`engine=q[k % 2]` で、2 つのキューに交互に出す。2048 の bf16 なら `b` は 8 MiB で、partition あたり 64 KiB を使う。partition あたり 224 KiB の SBUF に収まる。13 行目と 14 行目の行列積の moving は、HBM から読んだ小片ではなく、SBUF に置いた `bs` の一部である。
 

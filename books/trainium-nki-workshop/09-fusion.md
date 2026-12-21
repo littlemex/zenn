@@ -117,7 +117,7 @@ def mm_relu(xt, w, scratch, mode="fused"):
 
 計算するのは $h = \mathrm{relu}(x^{\top} w)$ である。`xt` は $[K, T]$ で、$T$ 個のトークンの入力を転置した形、`w` は $[K, N]$ の重みである。`scratch` は HBM の上の $[T, N]$ の置き場で、往復させる場合だけ使う。
 
-[`_load_stationary`](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/combine.py#L17-L44) は、`xt` を 128 行ずつ SBUF の $[128, K/128, T]$ の配列に読み込む関数である。
+[`_load_stationary`](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/combine.py#L8-L14) は、`xt` を 128 行ずつ SBUF の $[128, K/128, T]$ の配列に読み込む関数である。
 
 ```python
 def _load_stationary(xt):
