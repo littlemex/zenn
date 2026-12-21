@@ -1,0 +1,29 @@
+title: "Awsome NKI Workshop"
+summary: "AWS Neuron の NeuronCore の上で、NKI を使ってカーネルを書く。1 つの演算の上限から始め、演算を増やす、エンジンを重ねる、コアを増やす、の順に、コードと実機の測定で確かめていく。"
+topics: ["aws", "trainium", "neuron", "nki", "llm"]
+published: false
+price: 0
+chapters:
+  - 01-introduction
+  - 02-roofline-first
+  - 03-hardware
+  - 04-roofline
+  - 05-roofline-per-component
+  - 06-first-kernel
+  - 07-dma
+  - 08-tensore
+  - 09-scalar-vector
+  - 10-fusion
+  - 11-rmsnorm-qkv
+  - 12-two-engines
+  - 13-profiling
+  - 14-tiling
+  - 15-layout
+  - 16-pipelining
+  - 17-flash-attention
+  - 18-expert-ffn
+  - 19-sparse-rows
+  - 20-low-precision
+  - 21-more-cores
+  - 22-collectives
+  - 23-summary
