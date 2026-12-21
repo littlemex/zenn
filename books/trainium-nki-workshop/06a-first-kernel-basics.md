@@ -6,15 +6,7 @@ title: "最初のカーネルを書く"
 
 最初に書くカーネルは、できるだけ小さいものがよい。配列を 1 枚そのまま写すだけのカーネルなら、仕事はほとんど無いが、コンパイルから実行までの道筋を丸ごと一度に試せる。この章では、配列を 1 枚写す `tile_copy` と、2 枚の配列を足す `add` という 2 つの小さな NKI のカーネルを書き、コンパイルして trn2.48xlarge の上で実行し、NumPy の答えと一致することを確かめる。
 
-NKI のカーネルは Python の関数として書く。この本のカーネルでは、配列の引数は HBM に置かれた入力で、戻り値は HBM に置かれた出力の配列である。関数の中では、SBUF や PSUM に配列を作り、DMA でデータを運び、演算器に命令を出す。登場する部品の役割は次のとおりである。
-
-| 名前 | この章での役割 |
-|---|---|
-| HBM | カーネルの入力と出力の配列を置くメモリ |
-| SBUF | チップの中にある作業用のメモリ。128 本のパーティションに分かれている |
-| PSUM | TensorE が行列積の結果を書くメモリ。128 本のパーティションに分かれている |
-| DMA | HBM と SBUF の間でデータを運ぶ |
-| 演算器 | TensorE、VectorE、ScalarE など。SBUF や PSUM のデータを計算する |
+NKI のカーネルは Python の関数として書く。この本のカーネルでは、配列の引数は HBM に置かれた入力で、戻り値は HBM に置かれた出力の配列である。関数の中では、SBUF や PSUM に配列を作り、DMA でデータを運び、TensorE や VectorE などの演算器に命令を出す。それぞれの役割は 第 3 章 で見たとおりである。
 
 NKI のコードでは、2 つのモジュールを使い分ける。`nki.language` は `nl` と略して読み込み、配列の作成やデータ型など、言語としての部品を持つ。`nki.isa` は `nisa` と略して読み込み、`dma_copy` や `nc_matmul` のように、ハードウェアの命令 1 つにほぼ対応する関数を持つ。ISA は Instruction Set Architecture を略した名前である。この本のカーネルは、どの部品にどの仕事をさせるかをコードから直接読み取れるように、ほとんどを `nisa` の命令で書く。
 
@@ -37,7 +29,7 @@ def tile_copy(a):
 
 [kernels/basics.py の tile_copy](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/basics.py#L9-L18)
 
-`P = 128` は、SBUF と PSUM のパーティションの数であり、TensorE の格子の行の数でもある。`tile_copy` 自体は `P` を参照せず、配列の形を入力の `a.shape` から取る。引数の `a` は、形が `[128, F]` の配列で、HBM に置かれている。この本のカーネルでは、SBUF と PSUM の配列の 1 個目の軸がパーティションで、残りの軸を free 軸と呼ぶ。この章の測定では `F` は 512 である。1 つ目の `nl.ndarray` は出力の `out` を `buffer=nl.shared_hbm` で HBM に作り、2 つ目は作業用の `t` を `buffer=nl.sbuf` で SBUF に作る。1 つ目の `nisa.dma_copy` が HBM の `a` を SBUF の `t` へ運び、2 つ目が逆向きに `t` を `out` へ運ぶ。演算器には計算をさせず、以降のカーネルに共通する出入りの道だけを通る。
+`tile_copy` は `P` を参照せず、配列の形を入力の `a.shape` から取る。引数の `a` は、形が `[128, F]` の配列で、HBM に置かれている。この本のカーネルでは、SBUF と PSUM の配列の 1 個目の軸がパーティションで、残りの軸を free 軸と呼ぶ。この章の測定では `F` は 512 である。1 つ目の `nl.ndarray` は出力の `out` を `buffer=nl.shared_hbm` で HBM に作り、2 つ目は作業用の `t` を `buffer=nl.sbuf` で SBUF に作る。1 つ目の `nisa.dma_copy` が HBM の `a` を SBUF の `t` へ運び、2 つ目が逆向きに `t` を `out` へ運ぶ。演算器には計算をさせず、以降のカーネルに共通する出入りの道だけを通る。
 
 次のカーネルは、2 枚の配列を VectorE で足す。
 
@@ -59,69 +51,18 @@ def add(a, b):
 
 前半は `tile_copy` と同じ形で、HBM の `a` と `b` を SBUF の `x` と `y` に運ぶ。`nisa.tensor_tensor` は、2 つの配列の要素どうしで演算をする命令である。`data1` と `data2` が入力、`dst` が書き先で、`op=nl.add` で足し算を選び、`engine=nisa.engine.vector` で VectorE に実行させる。入力も出力も SBUF にあるので、この命令は HBM に触れない。最後に、結果の `z` を DMA で HBM の `out` に書き戻す。運ぶ、計算する、書き戻すという 3 つのステップの順番は、どのカーネルでも共通する。
 
-![tile_copy のデータの道と、ビルドから実行まで。上は HBM の a から SBUF の t を経て HBM の out へ dma_copy が 2 回流れる様子、下は Python の関数から nki.jit と StandaloneKernel で kernel.neff を作り、nrtpy で論理コア 1 個に load して 1 回実行し NumPy と照合してから device clock で 20 回計測するまでの流れ](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/first-kernel-ja.png)
+![tile_copy が HBM と SBUF の間を dma_copy で往復する様子と、Python の関数からコンパイルして実機で計測するまでの流れ](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/first-kernel-ja.png)
 *図 11-1: tile_copy のデータの道と、ビルドから実行まで*
 
 # コンパイルから実行まで
 
 NKI の関数は、そのままでは Python の関数にすぎない。デバイスで動かすには、コンパイラに渡して NEFF と呼ぶ実行用のファイルにする。NEFF は Neuron Executable File Format を略した名前で、コンパイル済みのカーネルを収める。
 
-この本では、測定の 1 単位をケースと呼ぶ。ケースは、カーネル、入力、NumPy の正解、許容する誤差などを 1 組にしたものである。すべてのケースを `workshop.py` の `run` で組み立てる。コンパイルの部分は次のとおりである。
+この本では、測定の 1 単位をケースと呼ぶ。ケースは、カーネル、入力、NumPy の正解、許容する誤差などを 1 組にしたものである。すべてのケースを `workshop.py` の `run` で組み立てる。図のとおり、[`nki.jit` でカーネルの関数をコンパイルし](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L234-L244)、[nrtpy で NEFF をデバイスに載せて実行する](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L247-L253)。カーネルを何本のプログラムとして起動するかは `grid` で決め、この章の 2 つのケースはどちらも `grid=1` で物理コア 1 個を使う。
 
-```python
-            k = nki.jit(case["fn"])._to_subclass(StandaloneKernel, target="trn2", artifacts_dir=d)
-            if case["grid"] is not None:
-                k = k[case["grid"]]
-            cwd = os.getcwd(); os.chdir(d)
-            try:
-                k(**inputs, **case["kw"])
-            except ImportError:
-                pass
-            os.chdir(cwd)
-            if not os.path.exists(os.path.join(d, "kernel.neff")):
-                raise RuntimeError("the compiler wrote no kernel.neff")
-```
+実行では、[close](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L212-L216)が出力と正解の最大絶対誤差を正解の最大絶対値で割った相対誤差を計算し、ケースごとに決めた許容の `tol` 以下なら一致とみなす。`tile_copy` と `add` の 2 ケースは既定の許容の $10^{-6}$ をそのまま使う。`m.benchmark` は、`warmup_iter=5` と `benchmark_iter=20` で測る前に 5 回実行してから 20 回測り、`mode="device"` によりホストの時計ではなくデバイスの時計で平均を取る。この本の表に載せる時間はこの 20 回の平均である。
 
-[workshop.py の run のコンパイルの部分](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L234-L244)
-
-`nki.jit` は、Python の関数を NKI のカーネルとして扱うための入口である。`case["fn"]` が `tile_copy` や `add` のようなカーネルの関数である。`_to_subclass(StandaloneKernel, target="trn2", artifacts_dir=d)` は、そのカーネルを、ほかのフレームワークを通さずに単独でコンパイルする形に変え、`target="trn2"` で Trainium2 向けにし、成果物をケースごとのディレクトリ `d` に置く。`k[case["grid"]]` は、カーネルを何本のプログラムとして起動するかを決める。この本の設定では、プログラム 1 本が物理コア 1 個で動き、この章の 2 つのケースはどちらも `grid=1` で物理コア 1 個を使う。`k(**inputs, **case["kw"])` でカーネルを呼ぶと、この呼び出しの中でコンパイルが走り、`d` の下に `kernel.neff` ができる。
-
-NEFF ができたら、nrtpy でデバイスに載せて実行する。nrtpy は Neuron Runtime の Python バインディングで、NEFF を特定のコアに載せ、入力を渡して実行し、出力を受け取れる。
-
-```python
-            m = NrtpyModel.load_from_neff(os.path.join(d, "kernel.neff"))
-            ins = {n: NrtpyTensor.from_numpy(np.ascontiguousarray(inputs[n])) for n in m.input_tensors_info}
-            outs = {n: NrtpyTensor.from_numpy(_zeros(v)) for n, v in m.output_tensors_info.items()}
-            m(ins, outs)
-            got = next(iter(outs.values())).numpy()
-            ok, err = close(got, case["ref"](**inputs), case["tol"])
-            b = m.benchmark(ins, outs, warmup_iter=5, benchmark_iter=20, mode="device")
-```
-
-[workshop.py の run の実行の部分](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L247-L253)
-
-`m(ins, outs)` でカーネルを 1 回実行すると、`outs` の中身がデバイスで計算された出力に置き換わるので、`.numpy()` で NumPy の配列に戻す。`close` が、出力と正解の誤差を次の式で計算する。
-
-$$
-\mathrm{err} = \frac{\max_i |\mathrm{got}_i - \mathrm{want}_i|}{\max_i |\mathrm{want}_i| + 10^{-30}}
-$$
-
-[workshop.py の close](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L212-L216)
-
-`want` はケースごとに NumPy で書いた正解で、`tile_copy` なら入力そのもの、`add` なら `a + b` である。分母の $10^{-30}$ は、正解がすべて 0 のときに 0 で割らないための小さな数である。誤差がケースごとに決めた許容の `tol` 以下なら一致とみなす。`tile_copy` と `add` の 2 ケースは、既定の許容の $10^{-6}$ をそのまま使う。
-
-`m.benchmark` は、同じ入力でカーネルを繰り返し実行して時間を測る。`warmup_iter=5` と `benchmark_iter=20` で、測る前に 5 回実行してから 20 回測り、平均と最小を出す。この本の表に載せる時間はこの 20 回の平均で、`mode="device"` によりホストの時計ではなくデバイスの時計で測る。
-
-ケースは `workshop.py` の `_cases` の中で、名前、章の名前、カーネルの関数、入力を作る関数、正解を作る関数の順に 1 行で登録する。この章の 2 つのケースは次の 2 行である。
-
-```python
-    add("copy_f512", "first-kernel", b.tile_copy, lambda: dict(a=f32(128, 512)), lambda a: a)
-    add("add_f512", "first-kernel", b.add, lambda: dict(a=f32(128, 512), b=f32(128, 512)), lambda a, b: a + b)
-```
-
-[workshop.py のこの章のケース](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L55-L56)
-
-`f32(128, 512)` は、シードを 0 に固定した 1 つの乱数生成器から作る `[128, 512]` の FP32 の配列である。生成器はすべてのケースで共有するので、同じケースを同じ順に流せば同じ入力になる。
+ケースは [`workshop.py` の `_cases`](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L55-L56)の中で、名前、章の名前、カーネルの関数、入力を作る関数、正解を作る関数の順に 1 行で登録する。この章のケースは `copy_f512` と `add_f512` で、どちらもシードを 0 に固定した 1 つの乱数生成器から作る `[128, 512]` の FP32 の配列を入力に使い、生成器はすべてのケースで共有するので同じケースを同じ順に流せば同じ入力になる。
 
 # ワークショップ: copy_f512 と add_f512 を実機で確かめる
 

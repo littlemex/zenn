@@ -6,13 +6,13 @@ title: "転送の側で低精度が効く量と、trn2 に無い MX 形式"
 
 前の章では、TensorE の演算性能の側を測った。入力を FP8 にしただけでは速くならず、double_row という専用の仕組みを使ったときだけ 2 倍になった。この章では、もう 1 つの側、HBM から運ぶバイト数の側を測る。型を小さくすればバイト数は確実に減るが、1 回の DMA が小さくなると、時間はバイト数の比ほどには縮まない。これを、FP32、BF16、FP8 で同じ要素数を読むだけのカーネルで確かめる。
 
-あわせて、trn2 には無い仕組みも 2 つ位置づける。1 つは、32 要素のまとまりでスケールを共有する MX 形式で、次の世代の Trainium3 から入る。もう 1 つは FP4 の行列積で、trn2 は持たない。測った数字と公開文書の両方で、trn2 でできることとできないことの境を引く。
+あわせて、trn2 には無い仕組みも 2 つ位置づける。1 つは、32 要素のまとまりでスケールを共有する MX 形式で、次の世代の Trainium3 から入る。もう 1 つは FP4 の行列積で、trn2 は持たない。
 
 # MX 形式の行列積を持つコアと持たないコア
 
 trn2 の NeuronCore-v3 は、MX 形式の行列積を持たない。MX 形式の行列積の `nc_matmul_mx` と、MX 形式への量子化の `quantize_mx` は、公開文書で NeuronCore-v4 以降の命令とされており、NeuronCore-v4 は Trainium3 のコアである。
 
-NeuronCore-v4 の TensorE は、[MXFP8 と MXFP4 のどちらでも 315 TFLOPS](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/guides/architecture/trainium3_arch.html) で、BF16 の 4 倍の演算性能で動く。MX 形式では、32 要素のまとまりが 8 ビットのスケールを共有する。スケールのぶんの追加は 32 要素に 8 ビットで、1 要素あたり $8 \div 32 = 0.25$ ビットにとどまる。1 要素あたりの合計は、MXFP8 が $8 + 0.25 = 8.25$ ビット、MXFP4 が $4 + 0.25 = 4.25$ ビットになる。NeuronCore-v4 では、TensorE の配列の 1 つのマスが 4 組の MX の積を処理するので、$128 \times 128$ の配列が、プログラムからは $512 \times 128$ の配列に見える。この仕組みは、前の章で見た double_row のモードに近い。ただしデータの並べ方の要件は別で、[MXFP の行列積の並べ方](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/deep-dives/mxfp-matmul.html)に従う。
+NeuronCore-v4 の TensorE は、[MXFP8 と MXFP4 のどちらでも 315 TFLOPS](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/guides/architecture/trainium3_arch.html) で、BF16 の 4 倍の演算性能で動く。MX 形式では、32 要素のまとまりが 8 ビットのスケールを共有するので、1 要素あたりの追加は $8 \div 32 = 0.25$ ビットにとどまる。1 要素あたりの合計は、MXFP8 が $8 + 0.25 = 8.25$ ビット、MXFP4 が $4 + 0.25 = 4.25$ ビットになる。NeuronCore-v4 では、TensorE の配列の 1 つのマスが 4 組の MX の積を処理するので、$128 \times 128$ の配列が、プログラムからは $512 \times 128$ の配列に見える。この仕組みは、前の章で見た double_row のモードに近いが、データの並べ方の要件は別で、[MXFP の行列積の並べ方](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/deep-dives/mxfp-matmul.html)に従う。
 
 ここで大事なのは、公開の値では Trainium3 でも MXFP4 と MXFP8 の演算性能の上限が同じという点である。MXFP4 にすると重みのバイト数は MXFP8 の約半分になるが、TensorE の演算性能の上限は MXFP8 と変わらない。MXFP4 が効くのは、重みの読み込みで時間が決まる memory-bound のカーネルと、重みを HBM に載せる容量の側である。
 
@@ -20,11 +20,11 @@ NeuronCore-v4 の TensorE は、[MXFP8 と MXFP4 のどちらでも 315 TFLOPS](
 
 MXFP4 で配られた gpt-oss を trn2 の vLLM Neuron で動かすと、MXFP4 だった重みは BF16 になり、その重みを読むバイト数は MXFP4 のままの場合の約 3.8 倍になる。
 
-vLLM Neuron では、[MXFP4 は Trainium3 の gpt-oss だけに対応する](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/vllm-neuron/docs/guides/features-guide.html)。Trainium2 では worker が `mxfp4` の指定を拒み、gpt-oss は BF16 に戻して動く。1 要素 4.25 ビットの重みが 16 ビットになるので、$16 \div 4.25 \approx 3.8$ より、HBM に載せる重みも、decode で 1 トークンごとに読む重みも、MXFP4 のままの場合の約 3.8 倍のバイト数になる。第 49 章 と第 52 章で見たとおり、decode の FFN は重みの読み込みで時間が決まる。重みの読み込みだけで時間が決まると仮定すると、1 トークンの時間の比は約 3.8 倍が上限になる。この章の後半の測定のとおり、1 回の DMA が小さいときは、時間の比はバイト数の比より小さくなる。
+vLLM Neuron では、[MXFP4 は Trainium3 の gpt-oss だけに対応する](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/vllm-neuron/docs/guides/features-guide.html)。Trainium2 では worker が `mxfp4` の指定を拒み、gpt-oss は BF16 に戻して動く。1 要素 4.25 ビットの重みが 16 ビットになるので、$16 \div 4.25 \approx 3.8$ より、HBM に載せる重みも、decode で 1 トークンごとに読む重みも、MXFP4 のままの場合の約 3.8 倍のバイト数になる。第 49 章 と第 52 章で見たとおり、decode の FFN は重みの読み込みで時間が決まる。
 
 # GPU と比べるときの公平な見方
 
-FP4 の行列積を持つ GPU と trn2 は、それぞれのチップの中で型を小さくしたときに演算性能が何倍になるかで比べる。比べるのは公開の仕様の値、つまり roofline の演算の上限である。
+FP4 の行列積を持つ GPU と trn2 は、それぞれのチップの中で型を小さくしたときに演算性能が何倍になるかで比べる。比べるのは roofline の演算の上限である。
 
 | 項目 | Trainium2 1 チップ | Blackwell B200 1 個 |
 |---|---|---|
@@ -33,9 +33,9 @@ FP4 の行列積を持つ GPU と trn2 は、それぞれのチップの中で�
 | FP4 の dense の演算性能 | FP4 の行列積を持たず、FP8 の double_row の値までを使う | 9,000 TFLOPS |
 | FP4 の行列積 | 持たない。vLLM Neuron の gpt-oss は BF16 に戻る | 持つ |
 
-Trainium2 の値は [Trainium2 の仕様](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/platforms/arch/neuron-hardware/trainium2.html)、B200 の値は [HGX の仕様](https://www.nvidia.com/en-us/data-center/hgx/)の 8 個分を 8 で割った値である。NVIDIA の公開の仕様では FP8 と BF16 は sparse の値が示され、dense はその半分と注記されているので、ここでは半分にした値を書いた。1 PFLOPS は 1,000 TFLOPS なので、8 個分の FP4 72 PFLOPS、FP8 36 PFLOPS、BF16 18 PFLOPS を 8 で割ると、表の値になる。表の値はどれも仕様の上限で、カーネルが届いた値ではない。チップ 1 個の絶対値はチップの大きさと値段が違うので、そのまま比べる意味は薄い。
+Trainium2 の値は [Trainium2 の仕様](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/platforms/arch/neuron-hardware/trainium2.html)、B200 の値は [HGX の仕様](https://www.nvidia.com/en-us/data-center/hgx/)の 8 個分を 8 で割った値である。NVIDIA の公開の仕様では FP8 と BF16 は sparse の値が示され、dense はその半分と注記されているので、ここでは半分にした値を書いた。表の値はどれも仕様の上限で、カーネルが届いた値ではない。
 
-FP4 の行列積を持つ GPU は、compute-bound の prefill や大きなバッチの演算では FP4 にすると演算性能の上限が FP8 の 2 倍になり、memory-bound の decode では重みのバイト数が FP8 の半分になる。trn2 で型を小さくして得られるのは FP8 までで、演算の側は double_row のカーネルで上限が BF16 の約 2 倍、メモリの側は FP8 の checkpoint で BF16 の半分のバイト数になる。FP4 で配られたモデルを FP4 のまま動かすことが目的なら、MX 形式の行列積を持つ Trainium3 か、FP4 の行列積を持つ GPU を選ぶことになる。
+trn2 で型を小さくして得られるのは FP8 までで、演算の側は double_row のカーネルで上限が BF16 の約 2 倍、メモリの側は FP8 の checkpoint で BF16 の半分のバイト数になる。FP4 で配られたモデルを FP4 のまま動かすことが目的なら、MX 形式の行列積を持つ Trainium3 か、FP4 の行列積を持つ GPU を選ぶことになる。
 
 # ワークショップ: 同じ要素数を型だけ変えて読む
 
@@ -114,9 +114,9 @@ BF16 のバイト数の比は 0.5 で、時間の比は約［ア］だった。F
 :::details 答えと解説
 ［ア］は 0.56、［イ］は 0.43、［ウ］は FP8、［エ］は 128 である。
 
-BF16 の時間の比 0.56 はバイト数の比の 0.5 に近いが、FP8 の時間の比 0.43 はバイト数の比の 0.25 から大きく離れている。trn2 の実際の選択肢である BF16 から FP8 への切り替えで見ると、BF16 に対する FP8 の時間の比は $37.4 \div 48.5 \approx 0.77$ で、バイト数の比の 0.5 にも届いていない。要素数を揃えたまま型を小さくすると、1 回の DMA が運ぶバイト数も小さくなる。FP32 のタイルは 512 KiB だが、FP8 のタイルは 128 KiB しかない。命令の数は 3 つの型で同じ 64 回なので、DMA と VectorE の命令ごとの固定の費用は型を小さくしても減らない。FP32 のケースの帯域が 512 KiB でほぼ頭打ちになることから、FP8 の重みを読むカーネルでは、1 回の DMA で運ぶ要素数を増やして、1 回あたりのバイト数を 512 KiB 以上に保つ並べ方が有効と考えられる。FP8 は 1 要素が 1 バイトなので、1 回の DMA に $512 \times 1024 = 524{,}288$ 要素以上を載せることになる。
+BF16 の時間の比 0.56 はバイト数の比の 0.5 に近いが、FP8 の時間の比 0.43 はバイト数の比の 0.25 から大きく離れている。trn2 の実際の選択肢である BF16 から FP8 への切り替えで見ると、BF16 に対する FP8 の時間の比は $37.4 \div 48.5 \approx 0.77$ で、バイト数の比の 0.5 にも届いていない。要素数を揃えたまま型を小さくすると、1 回の DMA が運ぶバイト数も小さくなる。FP32 のタイルは 512 KiB だが、FP8 のタイルは 128 KiB しかない。命令の数は 3 つの型で同じ 64 回なので、DMA と VectorE の命令ごとの固定の費用は型を小さくしても減らない。
 :::
 
 # 結果の考察
 
-この章の本質は、型を小さくすることが転送のバイト数には確実に効くが、その効果がそのまま時間の短縮に移るとは限らないということである。1 回のメモリとのやり取りが運ぶバイト数が小さくなるほど、やり取りそのものにかかる決まった費用の割合が増え、バイト数が縮んだ比率ほどには時間が縮まない。また、型を小さくしたときに演算が速くなるかどうかは、前の章と同じく、演算器がその型を専用の仕組みで受け止めるかで決まる。trn2 の演算器が受け止められるのは 8 ビットの型までで、32 要素ごとにスケールをまとめて持つ、さらに細かい型の行列積は次の世代のハードウェアからになる。次の章では、1 個のコアの中の話から離れて、複数のコアに仕事を分けたとき、時間がどれだけ縮むかを測る。
+この章の本質は、型を小さくすることが転送のバイト数には確実に効くが、その効果がそのまま時間の短縮に移るとは限らないということである。1 回のメモリとのやり取りが運ぶバイト数が小さくなるほど、やり取りそのものにかかる決まった費用の割合が増え、バイト数が縮んだ比率ほどには時間が縮まない。trn2 の演算器が受け止められる型は 8 ビットまでで、32 要素ごとにスケールをまとめて持つ、さらに細かい型の行列積は次の世代のハードウェアからになる。次の章では、1 個のコアの中の話から離れて、複数のコアに仕事を分けたとき、時間がどれだけ縮むかを測る。

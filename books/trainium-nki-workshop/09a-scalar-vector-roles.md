@@ -10,9 +10,9 @@ title: "ScalarE と VectorE の役割分担"
 
 # 2 つの演算器の役割
 
-ScalarE と VectorE の違いは、[出力の 1 要素が入力の何要素に依存するか](https://awsdocs-neuron.readthedocs-hosted.com/en/v2.33.1/nki/guides/architecture/trainium_inferentia2_arch.html)にある。ScalarE は、出力の各要素が入力の 1 要素だけに依存する計算を受け持つ。活性化関数がその代表である。VectorE は、出力の各要素が入力の複数の要素に依存しうる計算を受け持つ。2 つのテンソルの要素どうしの演算や、行に沿った和や最大値がその例である。
+ScalarE と VectorE の違いは、[出力の 1 要素が入力の何要素に依存するか](https://awsdocs-neuron.readthedocs-hosted.com/en/v2.33.1/nki/guides/architecture/trainium_inferentia2_arch.html)にある。ScalarE は出力の各要素が入力の 1 要素だけに依存する計算を受け持ち、VectorE は出力の各要素が入力の複数の要素に依存しうる計算を受け持つ。
 
-どちらの演算器も 128 本の通り道を持ち、通り道 1 本が SBUF と PSUM のパーティション 1 個に対応する。演算器は 128 個のパーティションのデータを同時に処理し、各パーティションの中では自由な次元に沿って要素を順に処理する。自由な次元は、形が $[128, F]$ のテンソルの $F$ の側である。この章では、自由な次元の要素の数 $F$ を列の数と呼ぶ。第 13 章 で見た「128 個のパーティションを使い切る」という決まりは、演算器にも当てはまる。パーティションを 1 個しか使わないデータでは、128 本のうち 1 本しか働かない。
+どちらの演算器も 128 本の通り道を持ち、通り道 1 本が SBUF と PSUM のパーティション 1 個に対応する。演算器は 128 個のパーティションを同時に処理し、各パーティションの中では自由な次元に沿って要素を順に処理する。自由な次元は形が $[128, F]$ のテンソルの $F$ の側で、この章では要素の数 $F$ を列の数と呼ぶ。第 13 章 で見た「128 個のパーティションを使い切る」という決まりは演算器にも当てはまり、パーティションを 1 個しか使わないデータでは 128 本のうち 1 本しか働かない。
 
 Trainium2 での 2 つの演算器の[クロックと 1 サイクルに入出力できる要素の数](https://awsdocs-neuron.readthedocs-hosted.com/en/v2.33.1/nki/guides/architecture/trainium2_arch.html)を表に並べる。
 
@@ -21,7 +21,7 @@ Trainium2 での 2 つの演算器の[クロックと 1 サイクルに入出力
 | ScalarE | 1.2 GHz | 128 | 活性化関数、倍率と足し算つきの関数、そのままの写し |
 | VectorE | 0.96 GHz | BF16 と FP16 で 512、ほかの型で 256 | 要素どうしの演算、行に沿った集計、PSUM からの追い出し |
 
-表の「PSUM からの追い出し」は、第 17 章 で見た、PSUM の結果を SBUF へ写す仕事である。ほかに GpSimd という演算器があり、ほかの演算器で書けない計算や、第 13 章 で見た記述子の作成に使われる。TensorE、ScalarE、VectorE、GpSimd はそれぞれ自分の命令の列を持ち、独立に並んで動く。この性質は 第 29 章 で測る。
+表の「PSUM からの追い出し」は、第 17 章 で見た PSUM の結果を SBUF へ写す仕事である。TensorE と ScalarE と VectorE はそれぞれ自分の命令の列を持ち、独立に並んで動く。この性質は 第 29 章 で測る。
 
 ![ScalarE の活性化命令が 1 要素ずつ scale、bias、関数、集計、書き込みと進み、VectorE が 2 つのテンソルを読んで演算し集計してから書き込む様子を示す図](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/scalar-vector-pipeline-ja.png)
 *図 21-1: ScalarE と VectorE の命令 1 回の流れ*
@@ -36,7 +36,7 @@ $$
 
 $f$ が活性化関数、scale が倍率、bias が足す値である。倍率と足し算は関数をかける前に行われ、関数だけをかける場合と比べて[時間は増えない](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/api/generated/nki.isa.activation.html)。
 
-入力は SBUF でも PSUM でもよい。行列積の結果が PSUM にあるとき、ScalarE はそれを直接読んで関数をかけ、SBUF に書ける。PSUM から追い出す仕事と関数をかける仕事を、1 つの命令で済ませられるということである。このことは、2 つの計算を 1 つのカーネルにまとめる 第 24 章 の融合で効いてくる。
+入力は SBUF でも PSUM でもよい。行列積の結果が PSUM にあるとき、ScalarE はそれを直接読んで関数をかけ SBUF に書け、PSUM から追い出す仕事と関数をかける仕事を 1 つの命令で済ませられる。このことは、2 つの計算を 1 つのカーネルにまとめる 第 24 章 の融合で効いてくる。
 
 活性化関数をかけるだけのカーネルは次のとおりである。
 
@@ -54,11 +54,11 @@ def activation(a, op="relu"):
 
 [kernels/basics.py の activation](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/basics.py#L98-L107)
 
-`op` の文字列から NKI の関数を選び、`nisa.activation` の `op` に渡している。relu、silu、gelu、exp、square はどれも NKI が用意する活性化関数で、`data=x` が入力、`dst=y` が書き込み先である。ここでは `scale` と `bias` を省いたので、倍率は 1、足す値は 0 になる。
+`op` の文字列から NKI の関数を選び `nisa.activation` に渡す。`data=x` が入力、`dst=y` が書き込み先で、`scale` と `bias` を省いたので倍率は 1、足す値は 0 になる。
 
 # VectorE の命令
 
-VectorE の基本の命令は `nisa.tensor_tensor` で、2 つのテンソルの要素どうしの演算をする。`tensor_tensor` は集計をせず、自由な次元に沿った集計は、下の表の `tensor_reduce` のような別の命令でする。第 11 章 の足し算のカーネルで使ったものと同じである。
+VectorE の基本の命令は `nisa.tensor_tensor` で、2 つのテンソルの要素どうしの演算をする。集計はせず、自由な次元に沿った集計は下の表の `tensor_reduce` のような別の命令でする。第 11 章 の足し算のカーネルで使ったものと同じである。
 
 ```python
 def add(a, b):
@@ -91,7 +91,7 @@ VectorE で実行できる命令のうち、この本に出てくるものを表
 # ワークショップ: 入力の数が違う 2 つの命令を実機で確かめる
 
 :::message alert
-**目標**: `nisa.activation` と `nisa.tensor_tensor` が、入力の数の違いのとおりに、実機でもどちらも正しい結果を返すことを確かめる。それぞれの命令が実際にどれだけ速いかは 第 22 章 と 第 23 章 で測る。
+**目標**: `nisa.activation` と `nisa.tensor_tensor` が、入力の数の違いのとおりに、実機でもどちらも正しい結果を返すことを確かめる。
 :::
 
 :::message
@@ -141,13 +141,11 @@ add_f512  VectorE       2    True
 :::details 答えと解説
 ［ア］は ScalarE、［イ］は VectorE、［ウ］は `True` である。
 
-`nisa.activation` は出力の 1 要素が入力の 1 要素だけで決まる計算を表し、動く演算器は ScalarE に決まっている。`nisa.tensor_tensor` は `engine=nisa.engine.vector` を渡して VectorE で動く。入力の数の違いが、どちらの演算器が受け持つかの違いにそのまま対応し、実機でも書かれたとおりに正しく動くことを確かめられた。
+`nisa.activation` は出力の 1 要素が入力の 1 要素だけで決まる計算で、動く演算器は ScalarE に決まる。`nisa.tensor_tensor` は `engine=nisa.engine.vector` を渡して VectorE で動く。入力の数の違いが演算器の違いにそのまま対応し、実機でも正しく動くことを確かめられた。
 :::
 
 # 結果の考察
 
-この章の本質は、行列積のあとに続く計算が 2 種類に分かれ、NeuronCore ではそれぞれを別の演算器が受け持つことである。出力の 1 要素が入力の 1 要素だけで決まる計算は ScalarE が受け持ち、活性化関数がその代表である。出力の 1 要素が複数の入力の要素に依存しうる計算は VectorE が受け持ち、2 つのテンソルの要素どうしの演算や、行に沿った集計がその例である。どちらの演算器も 128 本の通り道を持ち、通り道をすべて使い切るデータで最もよく働く。
-
-ScalarE の命令は、倍率と足し算と関数と集計を 1 回の呼び出しにまとめられる。行列積の結果を置く場所から直接読んで関数をかけられるので、結果を別の場所へ写す仕事と関数をかける仕事を 1 つの命令で済ませられる。この性質は、複数の計算を 1 つのカーネルにまとめる 第 24 章 の融合で活きてくる。
+この章の本質は、行列積のあとに続く計算が 2 種類に分かれ、NeuronCore ではそれぞれを別の演算器が受け持つことである。出力の 1 要素が入力の 1 要素だけで決まる計算は ScalarE が受け持ち、活性化関数がその代表である。出力の 1 要素が複数の入力の要素に依存しうる計算は VectorE が受け持ち、2 つのテンソルの要素どうしの演算や、行に沿った集計がその例である。入力の数のこの違いが、実機でもそのまま動作の違いとして確かめられた。
 
 役割が分かれていることは分かっても、それぞれの演算器が実際にどれだけ速く動くかはまだ確かめていない。カーネルを 1 回だけ呼び出して時間を測るだけでは、その時間に起動の固定の時間とデータを運ぶ時間が混ざってしまい、命令そのものの時間を見分けられない。第 22 章 では、この測り方を実際に試し、何が混ざっているかを確かめる。

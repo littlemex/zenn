@@ -24,4 +24,4 @@ title: "この本の読み方"
 
 どのステップでも、章の進め方は同じである。まず、その場面での上限を式で出す。次に、その場面を表す小さな NKI のカーネルのコードを 1 行ずつ読む。続いて、そのカーネルを trn2.48xlarge で実行し、NumPy で計算した答えとあらかじめ決めた誤差の範囲で一致することを確かめたうえで時間を測る。最後に、上限から出した時間の下限と実測の時間の差が、実装から来るのか、上限の前提から来るのかを、測定と見比べて切り分ける。
 
-この本のカーネルのコードは、すべて [awsome-aws-neuron の micro-benchmarks/nki-workshop](https://github.com/littlemex/awsome-aws-neuron/tree/main/micro-benchmarks/nki-workshop) にある。
+この本のカーネルのコードは、すべて [awsome-aws-neuron の micro-benchmarks/nki-workshop](https://github.com/littlemex/awsome-aws-neuron/tree/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop) にある。

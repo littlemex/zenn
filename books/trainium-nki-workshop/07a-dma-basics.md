@@ -29,6 +29,97 @@ DMA エンジンは Trainium2 のチップに [128 個あり、NeuronCore-v3 1 �
 
 SBUF と HBM の間で運ぶときは、[パーティションの次元を理想的には 128 に、自由な次元を 4 KiB 以上にする](https://awsdocs-neuron.readthedocs-hosted.com/en/v2.33.1/nki/guides/architecture/trainium_inferentia2_arch.html)ことが勧められている。転送ごとの固定の負担を、まとめて運ぶ量で薄めるのがその理由である。第 14 章 と 第 16 章 の測定は、この指針がどの程度効くかを数字で確かめる。
 
+# ワークショップ: 記述子を作る方式をコードから数える
+
+:::message alert
+**目標**: 起動のキューを選べる `engine=` という引数が `hwdge` の呼び出しにしか現れず、実行時に計算したアドレスを読む `dma_copy` には `swdge` が使われるという、この章で説明した使い分けを、この本のカーネルの実際のコードから確かめる。
+:::
+
+:::message
+**問い**: `kernels/` の中の `dma_copy` の呼び出しを `dge_mode` ごとに数え、`engine=` という引数がどの `dge_mode` と一緒に現れるかを調べるには、何を grep すればよいだろうか。
+:::
+
+:::details 答えの一例
+`dge_mode=` という文字列を含む行を `kernels/*.py` から探し、`nisa.dge_mode.hwdge` と `nisa.dge_mode.swdge` のどちらであるかで数える。`dge_mode` を書いていない呼び出しは、残りの数として引けば `none` にあたる数になる。そのうえで、`hwdge` の行に `engine=` が付いているか、`swdge` の行に間接アドレス用の `indirect_dim` という引数が付いているかを数える。`dge_mode=` が `dma_copy` と違う行に書かれている呼び出しもあるので、grep だけでなく、`nisa.dma_copy(` の `(` から対応する `)` までを 1 つのまとまりとして読む必要がある。
+:::
+
+:::details テストコマンド
+付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。カーネルは動かさず、ソースコードだけを読む。
+
+```bash
+cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop
+grep -c "dma_copy(" kernels/*.py
+grep -n "dge_mode=" kernels/*.py
+```
+
+```bash
+python3 - <<'EOF'
+import glob
+
+def extract_calls(text, name="nisa.dma_copy("):
+    calls = []
+    i = 0
+    while True:
+        i = text.find(name, i)
+        if i == -1:
+            break
+        j = i + len(name)
+        depth = 1
+        while depth > 0:
+            if text[j] == "(":
+                depth += 1
+            elif text[j] == ")":
+                depth -= 1
+            j += 1
+        calls.append(text[i:j])
+        i = j
+    return calls
+
+total = hwdge = swdge = none = 0
+hwdge_with_engine = 0
+swdge_with_indirect = 0
+for path in sorted(glob.glob("kernels/*.py")):
+    for call in extract_calls(open(path).read()):
+        total += 1
+        if "dge_mode=nisa.dge_mode.hwdge" in call:
+            hwdge += 1
+            hwdge_with_engine += "engine=" in call
+        elif "dge_mode=nisa.dge_mode.swdge" in call:
+            swdge += 1
+            swdge_with_indirect += "indirect_dim" in call
+        else:
+            none += 1
+print(f"total dma_copy calls = {total}")
+print(f"{'dge_mode':10} {'count':>5} {'with_engine':>12} {'with_indirect_dim':>18}")
+print(f"{'hwdge':10} {hwdge:5} {hwdge_with_engine:12} {'-':>18}")
+print(f"{'swdge':10} {swdge:5} {'-':>12} {swdge_with_indirect:18}")
+print(f"{'none':10} {none:5} {'-':>12} {'-':>18}")
+EOF
+```
+:::
+
+コマンドの結果の一例を示す。`total dma_copy calls` はこの本のカーネル全体の `dma_copy` の呼び出しの数、`count` は `dge_mode` ごとの件数、`with_engine` はそのうち `engine=` という引数が付いている件数、`with_indirect_dim` は `indirect_dim` という引数が付いている件数である。
+
+```text
+total dma_copy calls = 81
+dge_mode    count with_engine with_indirect_dim
+hwdge          11           11                  -
+swdge           3            -                  3
+none           67            -                  -
+```
+
+:::message
+**穴埋め問題**: 結果を読んで、空欄を埋めよう。
+
+`dge_mode` を明示していない呼び出しは全体の 81 件中［ア］件で、残りは `hwdge` が 11 件、`swdge` が［イ］件である。`engine=` という引数が付いている呼び出しは［ウ］件で、そのすべてが `dge_mode`［エ］の呼び出しである。`indirect_dim` という引数が付いている呼び出しは［オ］件で、そのすべてが `dge_mode`［カ］の呼び出しである。
+:::
+
+:::details 答えと解説
+［ア］は 67、［イ］は 3、［ウ］は 11、［エ］は `hwdge`、［オ］は 3、［カ］は `swdge` である。
+
+キューを選ぶ `engine=` という引数は、`hwdge` の 11 件すべてに付いていて、ほかの 2 つの方式には一度も現れない。`hwdge` は Sync か ScalarE の命令の列から DGE の回路を呼ぶ方式なので、どちらの列から呼ぶかを選べるのは道理に合う。一方、`indirect_dim` が付く 3 件はすべて `swdge` で、実行時に別のテンソルから読んだ添字をもとにアドレスを計算する読み出しである。このような読み出しは、カーネルを実行する前にアドレスを決めておけないので、GpSimd がそのつど記述子を作る `swdge` でなければ書けない。残りの 67 件は `dge_mode` を指定していない呼び出しで、アドレスが実行前から分かっている最も単純な読み書きがほとんどを占めている。
+:::
+
 # 結果の考察
 
-この章の本質は、演算器が直接読めない HBM との間のデータのやり取りを、専用の運び役である DMA が一手に引き受けていて、その運び方にも選べる幅があるということである。DMA が実際に転送するには、どこからどこへ何バイト運ぶかを書いた記述子が要り、それを誰が、いつ作るかで DMA を起動する仕方が変わる。ハードウェアの回路に記述子を作らせる方式を選ぶと、起動そのものをどの命令の列から出すかも選べるようになり、列を増やせば記述子を作る仕事を分担できる。この選び方の違いが、同じ量を運ぶときの時間にどう効くかは、まだ数字では確かめていない。第 14 章 では、実際に転送の大きさと起動のキューの数を変えて測り、この選び方の違いがどんな場合に時間を左右するかを確かめる。
+この章の本質は、演算器が直接読めない HBM との間のデータのやり取りを、専用の運び役である DMA が一手に引き受けていて、その運び方にも選べる幅があるということである。DMA が実際に転送するには、どこからどこへ何バイト運ぶかを書いた記述子が要り、それを誰が、いつ作るかで DMA を起動する仕方が変わる。ハードウェアの回路に記述子を作らせる方式を選ぶと、起動そのものをどの命令の列から出すかも選べるようになり、列を増やせば記述子を作る仕事を分担できる。ワークショップで確かめたとおり、この本のカーネルでも、起動のキューを選ぶ引数は列から呼ぶ方式にしか付かず、実行時にしかアドレスが決まらない読み出しだけが別の方式を使っていて、使い分けはコードのうえでも一貫している。それでも、この選び方の違いが、同じ量を運ぶときの時間にどう効くかは、まだ数字では確かめていない。第 14 章 では、実際に転送の大きさと起動のキューの数を変えて測り、この選び方の違いがどんな場合に時間を左右するかを確かめる。
