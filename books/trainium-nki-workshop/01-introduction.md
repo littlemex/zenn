@@ -20,7 +20,8 @@ title: "この本の読み方"
 
 三つ目のステップは第 57 章から第 61 章で、コアを増やす。この本の測定では、物理コア 2 個を 1 つの論理コアにまとめる設定を使う。この設定のもとで、1 つの論理コアの中の 2 個の物理コア、1 台のインスタンスの 64 個の論理コア、コアの間でデータを交換する集団通信の順に扱う。
 
-![The axis of this book. Three stages from left to right: one core with one operation, chapters 2 to 9; one core with more operations, chapters 10 to 20; more cores, chapters 21 and 22. Each step goes from the bound to the NKI code, the measurement on trn2.48xlarge, and the reason for the gap](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/book-axis.png)
+![この本の軸の図。左から順に、1 コア 1 演算、1 コアに演算を増やす、コアを増やす、の 3 つのステップが並び、各章は上限を出し、NKI のコードを書き、実機で測り、差の理由を考える流れで進む](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/book-axis-ja.png)
+*図 1-1: この本の軸*
 
 どのステップでも、章の進め方は同じである。まず、その場面での上限を式で出す。次に、その場面を表す小さな NKI のカーネルのコードを 1 行ずつ読む。続いて、そのカーネルを trn2.48xlarge で実行し、NumPy で計算した答えとあらかじめ決めた誤差の範囲で一致することを確かめたうえで時間を測る。最後に、上限から出した時間の下限と実測の時間の差が、実装から来るのか、上限の前提から来るのかを、測定と見比べて切り分ける。
 
