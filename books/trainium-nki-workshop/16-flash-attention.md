@@ -94,7 +94,7 @@ $$
             nisa.activation(dst=p, op=nl.exp, data=ps, bias=neg, scale=scale, reduce_op=nl.add, reduce_res=rs)
 ```
 
-[kernels/models.py の attention の前半](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/models.py#L116-L135) から、行末のコメントを除いて引用した。
+[kernels/models.py の attention の前半](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/models.py#L116-L135) から、行末のコメントを除いて引用した。
 
 1 行目の外側のループは、クエリを 128 個ずつ進める。2 行目と 3 行目で、128 個のクエリを $[d, 128]$ として SBUF に読み込む。レイアウトの章で見たとおり、ヘッドの次元 $d$ が partition に来る。4 行目から 6 行目で、このクエリのブロックで持ち歩く 3 つの途中の結果 `m`、`l`、`o` を用意する。`m` は最大値で、最初はとても小さな値 $-3 \times 10^{38}$ にしておく。`l` は指数の和、`o` は正規化前の出力で、どちらも 0 にしておく。3 つとも fp32 で、partition がクエリである。
 
@@ -127,7 +127,7 @@ $$
     return out
 ```
 
-[kernels/models.py の attention の後半](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/models.py#L136-L155) から、行末のコメントを除いて引用した。
+[kernels/models.py の attention の後半](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/models.py#L136-L155) から、行末のコメントを除いて引用した。
 
 1 行目と 2 行目で、割り引きの倍率 $\alpha = e^{m - m'}$ を ScalarE で計算する。`data=m` に `bias=neg` を足して指数を取れば、ちょうど $e^{m - m'}$ になる。3 行目で、指数の和を $\ell' = \alpha \ell + \sum_j e^{s_j - m'}$ に更新する。ここでも `scalar_tensor_tensor` が、掛け算と足し算を 1 命令で行う。
 
@@ -187,7 +187,7 @@ DMA の命令の固定費に加えて、図の命令の並びも 1 ステップ�
 
 1 つ目は、割り算を最後まで遅らせることである。softmax の割り算をブロックごとに行わず、正規化前の出力を積み上げて、最後に 1 回だけ逆数を掛ける。2 つ目は、$1/\sqrt{d}$ を掛ける、最大値を引く、指数を取る、行の和を取る、の 4 つを ScalarE の 1 命令にまとめることである。VectorE に集計を集中させないので、VectorE の負担が減る。3 つ目は、transpose する `p` を bf16 にすることである。転置する前に型を小さくしておくと、PSUM に出る結果も、それを SBUF に写す量も半分になる。
 
-残っている余地は 2 つあり、どちらもこの本では測っていない。1 つ目は、小さな DMA 命令を減らすことである。$S = 2048$ のキーと値は bf16 で合わせて 1 MiB で、[matmul_resident](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/extras.py) が SBUF に常駐させた 8 MiB より小さい。キーと値を最初に 1 回だけ SBUF に読み込めば、1 ステップに 5 個ある DMA 命令が無くなり、HBM から読むキーと値の量も約 16 MiB から 1 MiB に減る。$2048^3$ の行列積では、moving の側を常駐させた matmul_resident が 249.0 µs で、読み直す matmul_tiled の 616.3 µs より短かったが、DMA のキューの指定も変えているので常駐だけの効果ではない。
+残っている余地は 2 つあり、どちらもこの本では測っていない。1 つ目は、小さな DMA 命令を減らすことである。$S = 2048$ のキーと値は bf16 で合わせて 1 MiB で、[matmul_resident](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/extras.py) が SBUF に常駐させた 8 MiB より小さい。キーと値を最初に 1 回だけ SBUF に読み込めば、1 ステップに 5 個ある DMA 命令が無くなり、HBM から読むキーと値の量も約 16 MiB から 1 MiB に減る。$2048^3$ の行列積では、moving の側を常駐させた matmul_resident が 249.0 µs で、読み直す matmul_tiled の 616.3 µs より短かったが、DMA のキューの指定も変えているので常駐だけの効果ではない。
 
 2 つ目は、クエリのブロックの間の重なりである。同じクエリのブロックの中では、最大値の更新から後ろが `m` を通じて順番にしか進めないが、別のクエリのブロックどうしは独立している。2 つのクエリのブロックを交互に進めれば、一方の ScalarE と VectorE の仕事の間に、もう一方の TensorE の仕事を入れられる見込みがある。そのためには、パイプラインの章で見たとおり、2 つのクエリのブロックのスコア、transpose、出力の PSUM のタイルを別々のバンクに置き、コンパイラが重ねても壊れないと証明できるようにする。1 ステップで使う PSUM は、スコアがバンク 1 つ、transpose と出力の小さなタイルが数個なので、8 つのバンクの中で 2 組を分けて持てる。
 

@@ -50,7 +50,7 @@ RMSNorm の集計は、トークンごとに $H$ 個の要素を足し合わせ�
 
 # コードを読む
 
-カーネルは [kernels/combine.py の rmsnorm_qkv](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/combine.py#L78-L115) である。前半の RMSNorm と、後半の転置と行列積に分けて読む。下の図の 1 から 4 が前半、5 から 8 が後半にあたる。
+カーネルは [kernels/combine.py の rmsnorm_qkv](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/combine.py#L78-L115) である。前半の RMSNorm と、後半の転置と行列積に分けて読む。下の図の 1 から 4 が前半、5 から 8 が後半にあたる。
 
 ![rmsnorm_qkv の命令の流れ。1 は DMA で x と g を SBUF へ、2 は ScalarE の 2 乗と行の和、3 は ScalarE の rsqrt、4 は VectorE で x と r と g の積を BF16 にする、5 は TensorE の 32 枚の転置、6 は TensorE の 32 枚の行列積、7 は VectorE の PSUM からの写し、8 は DMA で HBM へ。hbm の場合は 4 と 5 の間に HBM の往復が入る](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/rmsnorm-qkv-flow.png)
 
@@ -72,7 +72,7 @@ RMSNorm の集計は、トークンごとに $H$ 個の要素を足し合わせ�
     nisa.scalar_tensor_tensor(dst=y, data=xs, op0=nl.multiply, operand0=rr, op1=nl.multiply, operand1=gs)
 ```
 
-[kernels/combine.py の rmsnorm_qkv の前半](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/combine.py#L84-L96)
+[kernels/combine.py の rmsnorm_qkv の前半](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/combine.py#L84-L96)
 
 入力の `x` は $[T, H]$ の FP32 で、トークンが行に並んでいる。$T$ はトークン数、$H$ はベクトルの次元である。`g` は倍率で、この本のカーネルでは簡単のため `x` と同じ $[T, H]$ の形で渡している。実際のモデルの倍率は $H$ 個の値をすべてのトークンで共有する。
 
@@ -101,7 +101,7 @@ $\mathit{ss} / H$ は、「計算の中身」の節の 2 乗の平均 $\mathit{m
         nisa.dma_copy(dst=y, src=scratch)
 ```
 
-[kernels/combine.py の rmsnorm_qkv の往復の部分](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/combine.py#L97-L100)
+[kernels/combine.py の rmsnorm_qkv の往復の部分](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/combine.py#L97-L100)
 
 `mode="hbm"` のときだけ、正規化した `y` を HBM の `scratch` に書き、別の SBUF の配列に読み戻す。RMSNorm と射影を別々のカーネルにしたときに起きることのうち、HBM の往復だけを 1 つのカーネルの中で再現した形である。カーネルを 2 つに分けて別々に実行すると、実行ごとの起動の約 16 µs も 2 回分になるが、この比較には入っていない。前の章の `mm_relu` と同じ考え方で、往復させるのは BF16 に丸めた後の正規化の結果である。
 
@@ -125,7 +125,7 @@ $\mathit{ss} / H$ は、「計算の中身」の節の 2 乗の平均 $\mathit{m
     return out
 ```
 
-[kernels/combine.py の rmsnorm_qkv の後半](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/combine.py#L101-L115)
+[kernels/combine.py の rmsnorm_qkv の後半](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/combine.py#L101-L115)
 
 `yT` は、転置した結果を置く SBUF の $[128, H/128, T]$ の配列である。2 番目の次元が 32 枚のタイルの番号で、`yT[:, j, :]` が $j$ 枚目の $[128, T]$ のタイルになる。前の章の `_load_stationary` と同じ形で、そのまま行列積の stationary に渡せる。
 

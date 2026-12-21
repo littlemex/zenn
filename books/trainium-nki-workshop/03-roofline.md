@@ -110,7 +110,7 @@ Trainium では、階層は HBM、SBUF、PSUM になる。ただし、演算器�
 
 # コードから F と B を数える
 
-NKI の行列積のカーネルのコードから演算の回数 $F$ と転送のバイト数 $B$ を数え、下限を出して実測と比べる。次は、第 13 章で詳しく扱う大きな行列積のカーネル [`matmul_tiled`](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/shapes.py#L8-L32) である。NKI の命令は第 5 章から順に説明するので、ここではコードのすべてを読めなくてよい。$F$ と $B$ を数えるために見るのは、HBM と SBUF の間でデータを運ぶ `nisa.dma_copy` の 3 か所と、行列積をする `nisa.nc_matmul` の 1 か所だけである。
+NKI の行列積のカーネルのコードから演算の回数 $F$ と転送のバイト数 $B$ を数え、下限を出して実測と比べる。次は、第 13 章で詳しく扱う大きな行列積のカーネル [`matmul_tiled`](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/shapes.py#L8-L32) である。NKI の命令は第 5 章から順に説明するので、ここではコードのすべてを読めなくてよい。$F$ と $B$ を数えるために見るのは、HBM と SBUF の間でデータを運ぶ `nisa.dma_copy` の 3 か所と、行列積をする `nisa.nc_matmul` の 1 か所だけである。
 
 ```python
 def matmul_tiled(at, b):
@@ -177,7 +177,7 @@ trn2.48xlarge の物理コア 1 個で、固定したイメージと nrtpy 2.36.
 
 3 つ目の候補は、$F$ にも $B$ にも数えていない仕事である。PSUM から SBUF へ結果を写す 64 回の `tensor_copy` がそれにあたる。
 
-この例から、下限について 2 つのことが分かる。1 つ目は、下限はカーネルの書き方で変わることである。`b` を 1 回だけ読むように書けば、$B$ は理想の場合の約 $3.36 \times 10^{7}$ バイトに減る。このとき $B/BW$ は $3.36 \times 10^{7} \div (407 \times 10^{9}) \approx 82$ µs になるので、下限は演算の側の約 217 µs になる。`b` の全体を SBUF に 1 回だけ読み込む [`matmul_resident`](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/extras.py) は、`b` が SBUF に収まるこの大きさで、同じ条件の実測が 249.0 µs だった。2 つ目は、下限と実測の差が、次に調べる所を示すことである。このカーネルでは、転送と演算の重なり、DMA の 1 回の大きさとキューの使い方、$F$ と $B$ に数えていない写しの 3 つが候補になった。第 13 章ではタイルの切り方を、第 15 章では転送と演算の重ね方を変えて、この差を縮める。
+この例から、下限について 2 つのことが分かる。1 つ目は、下限はカーネルの書き方で変わることである。`b` を 1 回だけ読むように書けば、$B$ は理想の場合の約 $3.36 \times 10^{7}$ バイトに減る。このとき $B/BW$ は $3.36 \times 10^{7} \div (407 \times 10^{9}) \approx 82$ µs になるので、下限は演算の側の約 217 µs になる。`b` の全体を SBUF に 1 回だけ読み込む [`matmul_resident`](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/extras.py) は、`b` が SBUF に収まるこの大きさで、同じ条件の実測が 249.0 µs だった。2 つ目は、下限と実測の差が、次に調べる所を示すことである。このカーネルでは、転送と演算の重なり、DMA の 1 回の大きさとキューの使い方、$F$ と $B$ に数えていない写しの 3 つが候補になった。第 13 章ではタイルの切り方を、第 15 章では転送と演算の重ね方を変えて、この差を縮める。
 
 # まとめ
 

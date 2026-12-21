@@ -16,7 +16,7 @@ title: "コアを増やす LNC と grid と 64 個の論理コア"
 
 grid は、カーネルを起動するときに付ける、program の数の指定である。NKI のカーネルは、grid を付けて起動すると、同じコードが grid の数だけの program として動く。それぞれの program は `nl.program_id(0)` で自分の番号を、`nl.num_programs(0)` で program の総数を知り、それを使って自分の受け持ちを決める。引数の 0 は、program が並ぶ次元のうち最初の次元を指し、この章の grid はどれも 1 次元である。LNC=2 では、grid が 2 なら 2 つの program が論理コアの 2 個の物理コアに 1 つずつ載る。
 
-[行列積を 128 × 512 のタイルに分けるカーネル](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/shapes.py#L8-L31)では、`G` と `p` を決める 2 行と、出力の列のタイルを回すループの 1 行が仕事の分け方を決めている。`G` と `p` を決める 2 行は次のとおりである。
+[行列積を 128 × 512 のタイルに分けるカーネル](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/shapes.py#L8-L31)では、`G` と `p` を決める 2 行と、出力の列のタイルを回すループの 1 行が仕事の分け方を決めている。`G` と `p` を決める 2 行は次のとおりである。
 
 ```python
     G = nl.num_programs(0) if nl.program_ndim() else 1
@@ -31,7 +31,7 @@ grid は、カーネルを起動するときに付ける、program の数の指�
 
 `nl.program_ndim()` は program が並ぶ次元の数である。これが 0 のときは program が 1 つだけとみなして $G = 1$、$p = 0$ にする。出力の 512 列のタイルの番号 `ni` を $p$ から始めて $G$ ずつ進めるので、program $p$ は $p$ 番目、$p + G$ 番目、$p + 2G$ 番目と、$G$ 個おきのタイルを受け持つ。たとえば $N = 2048$ で $G = 2$ なら、列のタイルは $2048 \div 512 = 4$ 個で、program 0 が 0 番目と 2 番目、program 1 が 1 番目と 3 番目を受け持つ。2 つの program が受け持つ列のタイルは重ならず、合わせると全部の列を覆う。出力を置く `nl.shared_hbm` の配列は、2 つの program が同じ 1 つの配列として書けるので、それぞれが自分の列だけを書けば、結果は 1 つの行列にそろう。
 
-HBM から読むだけのカーネルでも同じ形で分けられる。[読み込みを program で分けるカーネル](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/basics.py#L55-L73)は、入力を 1 partition あたり 8 KiB、128 partition で $128 \times 8\ \text{KiB} = 1$ MiB の塊に区切り、program $p$ が $p$、$p + G$、$p + 2G$ 番目の塊を読む。
+HBM から読むだけのカーネルでも同じ形で分けられる。[読み込みを program で分けるカーネル](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/basics.py#L55-L73)は、入力を 1 partition あたり 8 KiB、128 partition で $128 \times 8\ \text{KiB} = 1$ MiB の塊に区切り、program $p$ が $p$、$p + G$、$p + 2G$ 番目の塊を読む。
 
 ```python
     for j, i in enumerate(range(p, n, G)):
@@ -58,7 +58,7 @@ LNC=2 では、grid を付けないカーネルは 2 つの program として、
     def add(name, chapter, fn, inputs, ref, tol=1e-6, grid=1, **kw):
 ```
 
-[ケースを登録する関数](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/workshop.py#L50-L52)は `grid=1` で物理コア 1 個で測り、`grid=None` を渡したケースだけが grid を付けない既定の起動になる。[カーネルを起動する行](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/workshop.py#L235-L236)は `case["grid"]` が `None` でないときだけ `k[grid]` で grid を付ける。前の章までの数字は、この既定のおかげで、どれも物理コア 1 個の時間になっている。
+[ケースを登録する関数](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L50-L52)は `grid=1` で物理コア 1 個で測り、`grid=None` を渡したケースだけが grid を付けない既定の起動になる。[カーネルを起動する行](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L235-L236)は `case["grid"]` が `None` でないときだけ `k[grid]` で grid を付ける。前の章までの数字は、この既定のおかげで、どれも物理コア 1 個の時間になっている。
 
 # 2 個の物理コアで時間はどれだけ縮むか
 
@@ -109,13 +109,13 @@ grid 1 に対するこの 1.84 倍は、行列積と DMA の両方が 2 つの p
             res[j] = (time.perf_counter() - t) / iters * 1e3
 ```
 
-[同時に動かすサブコマンド](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/workshop.py#L288-L306)は、まず nrtpy に 64 個の論理コアを見せる。動かす論理コアの組は `0-63:4` のような文字列で指定し、[組を読む関数](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/workshop.py#L269-L274)が「0 から 63 まで 4 つおき」のような番号の一覧に直す。論理コアの番号は 4 個ずつが 1 チップなので、`0-63:4` は 16 チップに 1 個ずつ、`0-3` は 1 チップの 4 個全部になる。
+[同時に動かすサブコマンド](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L288-L306)は、まず nrtpy に 64 個の論理コアを見せる。動かす論理コアの組は `0-63:4` のような文字列で指定し、[組を読む関数](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L269-L274)が「0 から 63 まで 4 つおき」のような番号の一覧に直す。論理コアの番号は 4 個ずつが 1 チップなので、`0-63:4` は 16 チップに 1 個ずつ、`0-3` は 1 チップの 4 個全部になる。
 
 一覧の論理コアのそれぞれに NEFF を載せ、ゼロで埋めた入力と出力を、そのコアを指定して作り、ウォームアップとして 3 回ずつ実行する。そのあと、全部のスレッドがそろうまで待たせて一斉に進める `threading.Barrier` で、開始をそろえる。各スレッドは自分のコアで同じ回数だけ実行し、ホストの時計で 1 回あたりの時間を出す。時間にはホストから起動する費用も入るので、絶対値ではなく、1 コアのときとの比で読む。
 
 この比を、HBM から 1 GiB を読むカーネルと、行列積を続けるカーネルで測った。`stream_1g` は 1 GiB を `program_id` で分けて読み、`matmul_rate_bf16_long` は同じ行列積を 16,384 回繰り返す。それぞれを、grid を付けない 2 つの program と、`grid=1` の 1 つの program でビルドした。
 
-[測るケース](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/workshop.py#L135-L141)は、どちらも 1 回の実行が 1 ms より長くなるように作ってある。この測り方では、ホストのスレッドが 1 コアに 1 本ずつ実行を起動するので、64 本のスレッドの起動が順番に並ぶ。1 回の実行が短いカーネルでは、この順番待ちが 1 回あたりの時間を決めてしまう。実行を長くしたのは、順番待ちが時間を決めないようにするためである。
+[測るケース](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/workshop.py#L135-L141)は、どちらも 1 回の実行が 1 ms より長くなるように作ってある。この測り方では、ホストのスレッドが 1 コアに 1 本ずつ実行を起動するので、64 本のスレッドの起動が順番に並ぶ。1 回の実行が短いカーネルでは、この順番待ちが 1 回あたりの時間を決めてしまう。実行を長くしたのは、順番待ちが時間を決めないようにするためである。
 
 表の値は、trn2.48xlarge の LNC=2 で、前の節と同じイメージと nrtpy 2.36.47 を使い、1 コアあたり 100 回実行し、ホストの時計で測った 1 回あたりの時間のうち、最も遅かったコアの値である。表の「program 2 つ」は grid を付けない起動で、「program 1 つ」は `grid=1` の起動である。64 コアの行で 128 個の物理コアの全部が動くのは「program 2 つ」の列で、「program 1 つ」の列では半分の 64 個が動く。
 
