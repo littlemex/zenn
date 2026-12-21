@@ -4,7 +4,7 @@ title: "MoE の expert を NKI カーネルとして書く"
 
 # はじめに
 
-第 43 章 で、expert の時間の下限が重みのバイト数だけで決まり、SwiGLU の下限が ReLU² の 1.5 倍になることを見た。この章では、up の射影に続く活性化の分岐、transpose、down の射影を NKI のコードで書き、実際に測った時間がこの下限からどれだけ離れているかを確かめる。
+第 45 章 で、expert の時間の下限が重みのバイト数だけで決まり、SwiGLU の下限が ReLU² の 1.5 倍になることを見た。この章では、up の射影に続く活性化の分岐、transpose、down の射影を NKI のコードで書き、実際に測った時間がこの下限からどれだけ離れているかを確かめる。
 
 # 1 つの PSUM のバンクに縮約を積む
 
@@ -20,7 +20,7 @@ def _project(s, w, c, accumulate_into):
         nisa.nc_matmul(dst=accumulate_into, stationary=s[:, k, :], moving=m, accumulate=k > 0)
 ```
 
-[512 列ぶんの射影](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/models.py#L17-L23) は、縮約する 4096 行を 128 行ずつに分けて 32 回の行列積を重ねる。$k$ 回目のループは、重みの 128 行 × 512 列を 1 回の DMA で SBUF の `m` に読み、`nc_matmul` で `s[:, k, :]` を stationary、`m` を moving として掛けて $[T, 512]$ を PSUM に足す。`accumulate=k > 0` は 第 31 章 で見た、最初だけ上書きして残りを足す指定である。32 回が終わると、PSUM には $c$ 番目の 512 列が FP32 で残る。重みを読む DMA はこの関数の中にしかなく、1 回は $128 \times 512 \times 2$ バイト $= 128$ KiB である。ReLU² の up は 4 つの 512 列のそれぞれで 32 回、合わせて 128 回の DMA になる。
+[512 列ぶんの射影](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/models.py#L17-L23) は、縮約する 4096 行を 128 行ずつに分けて 32 回の行列積を重ねる。$k$ 回目のループは、重みの 128 行 × 512 列を 1 回の DMA で SBUF の `m` に読み、`nc_matmul` で `s[:, k, :]` を stationary、`m` を moving として掛けて $[T, 512]$ を PSUM に足す。`accumulate=k > 0` は 第 32 章 で見た、最初だけ上書きして残りを足す指定である。32 回が終わると、PSUM には $c$ 番目の 512 列が FP32 で残る。重みを読む DMA はこの関数の中にしかなく、1 回は $128 \times 512 \times 2$ バイト $= 128$ KiB である。ReLU² の up は 4 つの 512 列のそれぞれで 32 回、合わせて 128 回の DMA になる。
 
 # 活性化の分岐が ReLU² と SwiGLU を分ける
 
@@ -42,7 +42,7 @@ def _project(s, w, c, accumulate_into):
             nisa.tensor_tensor(dst=hb[:, c * CW:(c + 1) * CW], data1=g, data2=pu, op=nl.multiply, engine=nisa.engine.vector)
 ```
 
-[活性化の分岐](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/models.py#L40-L52) の ReLU² 側は、ScalarE の `activation` が PSUM の `pu` を直接読んで ReLU を当て、VectorE の `tensor_tensor` が同じ値どうしを掛けて 2 乗にする。2 乗の結果は BF16 の `hb` に書かれるので、FP32 から BF16 への変換もこの 1 命令で済む。PSUM から HBM へ戻さずに活性化を当てるところは、第 22 章 で見た形である。SwiGLU 側は `_project` をもう 1 回呼んで gate の 512 列を別の PSUM のバンク `pg` に作り、ScalarE が `pg` に SiLU を当て、VectorE が SiLU の結果と PSUM に残る up の結果 `pu` を掛ける。違いは、gate を読む DMA と行列積が 32 回ずつ増えることと、積の相手が `pu` になることの 2 点である。SwiGLU は `pu` と `pg` を同時に PSUM に置くので、up のステップで使う PSUM のバンクは ReLU² の 2 倍になる。
+[活性化の分岐](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/models.py#L40-L52) の ReLU² 側は、ScalarE の `activation` が PSUM の `pu` を直接読んで ReLU を当て、VectorE の `tensor_tensor` が同じ値どうしを掛けて 2 乗にする。2 乗の結果は BF16 の `hb` に書かれるので、FP32 から BF16 への変換もこの 1 命令で済む。PSUM から HBM へ戻さずに活性化を当てるところは、第 23 章 で見た形である。SwiGLU 側は `_project` をもう 1 回呼んで gate の 512 列を別の PSUM のバンク `pg` に作り、ScalarE が `pg` に SiLU を当て、VectorE が SiLU の結果と PSUM に残る up の結果 `pu` を掛ける。違いは、gate を読む DMA と行列積が 32 回ずつ増えることと、積の相手が `pu` になることの 2 点である。SwiGLU は `pu` と `pg` を同時に PSUM に置くので、up のステップで使う PSUM のバンクは ReLU² の 2 倍になる。
 
 # transpose して down の縮約を partition に移す
 
@@ -70,7 +70,7 @@ down の射影の縮約する次元は中間の幅 $I$ である。ところが 
 :::
 
 :::message
-**問い**: 第 43 章 で計算した下限と、4 つのケースの測った時間を比べるには、何を用意すればよいだろうか。
+**問い**: 第 45 章 で計算した下限と、4 つのケースの測った時間を比べるには、何を用意すればよいだろうか。
 :::
 
 :::details 答えの一例
@@ -125,7 +125,7 @@ $T = 1$ と $T = 128$ を比べると、`measured/bound` の差は［ア］。Re
 :::details 答えと解説
 ［ア］は小さい、つまり $T$ を変えても比はほとんど動かない、［イ］は SwiGLU、［ウ］は 2.7、［エ］は 3.0 である。
 
-$T$ による差が小さいのは、$T$ を変えても DMA と行列積の命令の数が変わらないからである。SwiGLU の比が ReLU² よりわずかに小さいことの中身は 第 45 章 で分ける。どちらの活性化でも比が 2.7〜3.0 に収まっていることから、重みのバイト数だけでは説明がつかない共通の差があると分かる。
+$T$ による差が小さいのは、$T$ を変えても DMA と行列積の命令の数が変わらないからである。SwiGLU の比が ReLU² よりわずかに小さいことの中身は 第 47 章 で分ける。どちらの活性化でも比が 2.7〜3.0 に収まっていることから、重みのバイト数だけでは説明がつかない共通の差があると分かる。
 :::
 
 # 結果の考察

@@ -34,7 +34,7 @@ $\odot$ は要素ごとの積、$\operatorname{silu}(z) = z \cdot \sigma(z)$、$
 どちらの expert でも、重みの読み込みの時間が演算の時間より長いので、時間の下限を決めるのは重みの読み込みである。roofline の言葉では、下限が memory-bound の側にある。この章では、表の重みの読み込みの時間を重みのバイト数で決まる下限と呼ぶ。この下限は、物理コア 1 個で測った約 407 GB/s を帯域の上限とみなしたときの時間の下限で、カーネルがこの時間で終わるという予測ではない。
 
 ![expert 1 個の流れ。SBUF の xT から TensorE の up の行列積で PSUM へ、ScalarE と VectorE の活性化で bf16 に、transpose で hT に、down の行列積で y へ進む。w_up と w_gate と w_down は HBM から 128 × 512 の DMA で読む](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/expert-flow-ja.png)
-*図 43-1: expert 1 個の流れ*
+*図 45-1: expert 1 個の流れ*
 
 図のとおり、カーネルは up の行列積、活性化、transpose、down の行列積の 4 つのステップでできている。重みは HBM から 128 行 × 512 列ずつ読み、入力と途中の値はすべて SBUF と PSUM の中に置いたままにする。transpose と down の射影の中身は次の章で読む。
 

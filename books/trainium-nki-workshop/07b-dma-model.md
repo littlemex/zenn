@@ -4,7 +4,7 @@ title: "DMA の時間を見積もるモデル"
 
 # はじめに
 
-第 12 章 では、DMA の時間に 2 つの振る舞いがあることを見た。1 回の転送が小さいと、時間は DMA の回数で決まる。1 回の転送が大きいと、時間は運ぶバイト数と帯域で決まる。第 2 章 の roofline も、演算の時間とメモリの時間の長い方が全体の時間を決める形だった。この章では、DMA の 1 回ごとの時間を、同じ形の式でまとめ、測定と比べてどこまで当たるかを確かめる。
+第 13 章 では、DMA の時間に 2 つの振る舞いがあることを見た。1 回の転送が小さいと、時間は DMA の回数で決まる。1 回の転送が大きいと、時間は運ぶバイト数と帯域で決まる。第 2 章 の roofline も、演算の時間とメモリの時間の長い方が全体の時間を決める形だった。この章では、DMA の 1 回ごとの時間を、同じ形の式でまとめ、測定と比べてどこまで当たるかを確かめる。
 
 # 2 つの時間のどちらが長いか
 
@@ -17,14 +17,14 @@ $$
 固定の時間は、キューの本数だけ並んで進むと置いて $c/q$ とする。測ったのは Sync と ScalarE の 2 本までなので、$q$ は 1 か 2 である。転送の時間 $S/BW$ は、8,192 B の測定でキューを 2 本にしても縮まなかったので $q$ で割らない。DMA 1 回ごとに、2 つのうち長い方がその回の時間を決め、それが $n$ 回続く。$\max$ の形は、固定の時間と転送の時間が完全に重なって進む場合の時間で、時間の下限の側の見積もりになる。2 つがまったく重ならなければ和の $c/q + S/BW$ になり、これが上限の側の見積もりになる。
 
 ![DMA 1 回の時間は 2 つの時間の長い方。512 B・キュー 1 本では固定の時間 c/q が転送の時間 S/BW より長く固定の時間が勝ち、8,192 B・キュー 1 本では転送の時間 S/BW の方が長く転送の時間が勝つ](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/dma-model-ja.png)
-*図 13-1: DMA 1 回の時間は 2 つの時間の長い方*
+*図 14-1: DMA 1 回の時間は 2 つの時間の長い方*
 
-$L = 16$ µs、$c = 0.95$ µs、$BW = 405$ GB/s を入れる。どのケースも、1 つの物理コアで 128 個のパーティションに書いている。$c$ は 第 12 章 の 512 B でキュー 1 本の測定の約 0.94 µs を丸めた値、$BW$ は同じ章の 8,192 B の測定と 256 MiB の測定から決めた値である。
+$L = 16$ µs、$c = 0.95$ µs、$BW = 405$ GB/s を入れる。どのケースも、1 つの物理コアで 128 個のパーティションに書いている。$c$ は 第 13 章 の 512 B でキュー 1 本の測定の約 0.94 µs を丸めた値、$BW$ は同じ章の 8,192 B の測定と 256 MiB の測定から決めた値である。
 
 # ワークショップ: モデルと実測を比べる
 
 :::message alert
-**目標**: $T \approx L + n \times \max(c/q,\ S/BW)$ というモデルの値が、第 12 章 で流した 9 つのケースの実測とどれだけ近いかを実機で確かめる。
+**目標**: $T \approx L + n \times \max(c/q,\ S/BW)$ というモデルの値が、第 13 章 で流した 9 つのケースの実測とどれだけ近いかを実機で確かめる。
 :::
 
 :::message
@@ -36,7 +36,7 @@ $L = 16$ µs、$c = 0.95$ µs、$BW = 405$ GB/s を入れる。どのケース�
 :::
 
 :::details テストコマンド
-第 12 章 と同じ 9 つのケースを使う。付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。
+第 13 章 と同じ 9 つのケースを使う。付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。
 
 ```bash
 cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-ch07b && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-ch07b:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r stream_b512_q1 stream_b512_q2 stream_b1024_q2 stream_b2048_q1 stream_b2048_q2 stream_b4096_q2 stream_b8192_q1 stream_b8192_q2 stream_b16384_q2 2>/dev/null" | tee /tmp/nkiw-ch07b.jsonl

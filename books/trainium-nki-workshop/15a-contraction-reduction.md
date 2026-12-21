@@ -32,9 +32,9 @@ attention のスコア $Q K^\top$ は、ヘッドの次元 $d$ で縮約する�
 入力 `qt` は $Q$ を転置した $[d, S]$ である。SBUF の `q` は $[d, 128]$ で、最初の次元、つまり partition が $d$ になる。キーの `kt` も同じ $[d, S]$ の形で受け取る。`q` を stationary、`k` を moving にした行列積で、$d$ に沿った内積がそのまま計算され、PSUM に $[128, 512]$ のスコアができる。
 
 ![左に qT と kT を、ヘッドの次元 d を partition に置いて並べ、nc_matmul で PSUM に 128 クエリ × 512 キーのスコアを作る。右で、キーの方向である free に沿って最大値を取り、クエリごとに 1 つの値にする](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/layout-contraction-ja.png)
-*図 33-1: QK^T のスコア計算で d を partition に置く*
+*図 35-1: QK^T のスコア計算で d を partition に置く*
 
-もし $Q$ を $[S, d]$ の形で HBM に置いていたら、SBUF に読み込んだときの partition は $S$ になり、縮約したい $d$ は free に回る。そのまま行列積にはできないので、前に transpose を挟む必要がある。第 31 章 の `matmul_tiled` が $A$ を転置した `at` で受け取ったのも同じ理由で、縮約の次元 $K$ を partition に置くために $A$ を $[K, M]$ の形で渡している。
+もし $Q$ を $[S, d]$ の形で HBM に置いていたら、SBUF に読み込んだときの partition は $S$ になり、縮約したい $d$ は free に回る。そのまま行列積にはできないので、前に transpose を挟む必要がある。第 32 章 の `matmul_tiled` が $A$ を転置した `at` で受け取ったのも同じ理由で、縮約の次元 $K$ を partition に置くために $A$ を $[K, M]$ の形で渡している。
 
 # 集計する次元を free に置く
 
@@ -46,7 +46,7 @@ attention の softmax は、この制約に合うようにレイアウトが選�
             nisa.tensor_reduce(dst=mx, op=nl.maximum, data=ps, axis=1)
 ```
 
-`data=ps` は PSUM の $[128, 512]$ のスコアで、`axis=1` が free の次元を指す。結果の `mx` は $[128, 1]$ で、クエリごとのこのブロックの中の最大値である。VectorE は PSUM を直接読めるので、スコアを SBUF に写さずに集計できる。図 33-1 の右側は、この集計の結果である。
+`data=ps` は PSUM の $[128, 512]$ のスコアで、`axis=1` が free の次元を指す。結果の `mx` は $[128, 1]$ で、クエリごとのこのブロックの中の最大値である。VectorE は PSUM を直接読めるので、スコアを SBUF に写さずに集計できる。図 35-1 の右側は、この集計の結果である。
 
 これで、レイアウトを決める基準が 2 つそろった。後の行列積が縮約する次元は partition に置き、後の集計がまとめたい次元は free に置く。attention のスコアでは、行列積の縮約が $d$、集計がキーなので、2 つの基準を同時に満たせる。
 
@@ -131,7 +131,7 @@ transpose_128x4096          True          42.2             26.20          21.05 
 ［ア］は 26.2、［イ］は 21.05、［ウ］は約 50 である。
 
 ![transpose_128x4096 の実測 42.2 µs を、固定の約 16 µs、転送の下限の約 5 µs、残りの約 21 µs に分けた棒](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/layout-transpose-cost-ja.png)
-*図 33-2: transpose_128x4096 の内訳*
+*図 35-2: transpose_128x4096 の内訳*
 
 実測の約半分が、固定時間でも転送でも説明できない残りである。どの内訳であっても、この約 21 µs はレイアウトが合っていれば要らなかった時間で、しかも TensorE で行うと本来の行列積と同じエンジンを取り合う。
 :::
@@ -140,4 +140,4 @@ transpose_128x4096          True          42.2             26.20          21.05 
 
 縮約する次元と集計する次元が同じ回の中でぶつかると、どちらかを置き直すための transpose が挟まる。この transpose は、起動のたびにかかる決まった時間と、データを運ぶ時間だけでは説明しきれない、見えない時間を取る。この時間への向き合い方には順序がある。まず、レイアウトの設計を変えて transpose そのものを無くせないかを考える。それができないときは、transpose にかかる手間を小さくする方法を探す。例えば転置する前に数値の精度を落とせば、PSUM に出る結果もそれを SBUF に写す量も小さくなる。最後の手段として、TensorE ではなくデータを運ぶ仕組みに転置を任せる方法もあるが、この本ではその方法までは測っていない。
 
-縮約と集計の 2 つの基準は、レイアウトを決める最初の判断である。しかし行列積には、2 つの入力のどちらを先に TensorE へ読み込んでおくかという、もう 1 つの選択が残っている。第 34 章 では、この stationary と moving の割り当てが時間をどれだけ変えるかを測る。
+縮約と集計の 2 つの基準は、レイアウトを決める最初の判断である。しかし行列積には、2 つの入力のどちらを先に TensorE へ読み込んでおくかという、もう 1 つの選択が残っている。第 36 章 では、この stationary と moving の割り当てが時間をどれだけ変えるかを測る。

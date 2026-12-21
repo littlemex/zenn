@@ -6,7 +6,7 @@ title: "コアのあいだで値を合わせる集団通信の種類と ring の
 
 学級で班ごとに計算した小計を、学級全体の合計にする場面を考える。1 人が全員の小計を集めて回って足すやり方も、各班が次の班へ順に少しずつ渡してリレーで合計を作るやり方もある。どのやり方でも、最後には全員が同じ答えを持つか、断片を交換し終えるかのどちらかになる。
 
-trn2.48xlarge の 64 個の論理コアも、第 52 章 で見たとおり、互いに通信しないかぎりほぼ独立に動く。実際のモデルでは、そうはいかない。1 つのモデルを複数のコアに分けたら、各コアが自分の受け持ちを計算したあとで、ほかのコアの結果と足し合わせたり、分けて持っている部分を集めたりする必要がある。この、コアの集まり全体で値を合わせる操作を集団通信、英語で collective と呼ぶ。
+trn2.48xlarge の 64 個の論理コアも、第 54 章 で見たとおり、互いに通信しないかぎりほぼ独立に動く。実際のモデルでは、そうはいかない。1 つのモデルを複数のコアに分けたら、各コアが自分の受け持ちを計算したあとで、ほかのコアの結果と足し合わせたり、分けて持っている部分を集めたりする必要がある。この、コアの集まり全体で値を合わせる操作を集団通信、英語で collective と呼ぶ。
 
 この章では、集団通信の種類と、1 つの作り方である ring のアルゴリズムを見る。そのあと、Neuron のツールに入っている [nccom-test](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/tools/neuron-sys-tools/nccom-test.html) を、リポジトリの `collectives.sh` で実際に回す。
 
@@ -37,14 +37,14 @@ trn2.48xlarge の 16 チップは、NeuronLink-v3 で [4 × 4 の 2 次元のト
 | all_gather | 各 rank が持つ別々の部分を、全員に集める | 全 rank の部分を並べた全体 |
 | all_to_all | 各 rank が自分のデータを $r$ 個に分け、$j$ 番目を rank $j$ に送る | 全 rank から 1 個ずつ受け取った部分 |
 
-all_reduce は、1 つの層の行列積を複数の rank に分けて計算し、あとで部分和を足し合わせるテンソル並列で使う。all_gather は、分けて持っていた重みや activation を、次の計算のために全員が全体で持つ場面で使う。reduce_scatter は、足し合わせた結果を各自が自分の受け持ちの分だけ持てばよい場面で使い、4 rank なら各 rank が持つのは全体の 4 分の 1 で済む。all_to_all は、各 rank が送る相手ごとに違うデータを持つ場面で使う。第 43 章 の MoE でトークンをそれぞれの expert を持つ rank へ送る形が、その代表である。
+all_reduce は、1 つの層の行列積を複数の rank に分けて計算し、あとで部分和を足し合わせるテンソル並列で使う。all_gather は、分けて持っていた重みや activation を、次の計算のために全員が全体で持つ場面で使う。reduce_scatter は、足し合わせた結果を各自が自分の受け持ちの分だけ持てばよい場面で使い、4 rank なら各 rank が持つのは全体の 4 分の 1 で済む。all_to_all は、各 rank が送る相手ごとに違うデータを持つ場面で使う。第 45 章 の MoE でトークンをそれぞれの expert を持つ rank へ送る形が、その代表である。
 
 # ring all_reduce は reduce_scatter と all_gather の 2 周
 
 all_reduce の作り方の 1 つが ring である。rank を輪に並べ、各 rank は輪の上で次の位置にある rank にだけデータを送る。
 
 ![ring all_reduce を 4 rank で表した図。前半の reduce_scatter は 3 ステップで各 rank が和の 4 分の 1 を持ち、後半の all_gather は 3 ステップで各 rank が和の全体を持つ](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/ring-allreduce-ja.png)
-*図 53-1: ring all_reduce を 4 rank で表した図*
+*図 55-1: ring all_reduce を 4 rank で表した図*
 
 各 rank は自分のデータを、rank の数と同じ $r$ 個の塊に分ける。前半の reduce_scatter では、各ステップで 1 個の塊を次の rank に送り、受け取った塊を自分の同じ番号の塊に足す。$r - 1$ ステップが終わると、各 rank はそれぞれ違う 1 個の塊について、全 rank の和を持つ。後半の all_gather では、その和の塊を同じ向きに回す。$r - 1$ ステップで、全 rank が全部の塊の和をそろえる。
 

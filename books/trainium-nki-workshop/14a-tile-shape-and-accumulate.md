@@ -10,7 +10,7 @@ SBUF にも同じ関係がある。SBUF は読み書きのレイテンシが短�
 
 # タイルの形はハードウェアから決まる
 
-タイリングの基本の形は、タイルごとに load、compute、store の 3 つを繰り返すことである。load では HBM からそのタイルの分だけを SBUF に読み込み、compute では SBUF の上でそのタイルを計算し、store では結果を HBM に書き戻すか次のタイルの計算に渡す。第 10 章 で書いた「読む、計算する、書く」の型を、大きなデータに対して繰り返しているだけである。
+タイリングの基本の形は、タイルごとに load、compute、store の 3 つを繰り返すことである。load では HBM からそのタイルの分だけを SBUF に読み込み、compute では SBUF の上でそのタイルを計算し、store では結果を HBM に書き戻すか次のタイルの計算に渡す。第 11 章 で書いた「読む、計算する、書く」の型を、大きなデータに対して繰り返しているだけである。
 
 行列積の出力のタイルは 128 × 512 にする。この 2 つの数字は、それぞれ別のハードウェアの制約から来ている。128 は partition の数である。SBUF と PSUM は 128 個の partition を持つ 2 次元のメモリで、計算のエンジンは 128 個の partition に並列につながっている。512 は、PSUM の 1 つのバンクに入る fp32 の数である。PSUM は 2 MiB で、partition あたり 16 KiB を 8 つのバンクに分けて持ち、1 つのバンクは partition あたり 2 KiB なので fp32 なら 512 個が入る。[nc_matmul](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/api/generated/nki.isa.nc_matmul.html) は、stationary の partition と free の方向をどちらも 128 まで、moving の partition を stationary と同じ 128 まで、moving の free を NeuronCore-v3 では 512 までに制限する。出力は PSUM に書かれ、その形は partition の方向が stationary の free の大きさ、free の方向が moving の free の大きさになるので、1 回の行列積で作れる出力は最大で 128 × 512 であり、これがちょうど PSUM の 1 つのバンクに入る。これらの数字は [nki.language.tile_size](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/nki/api/nki.language.tile_size.html) が `pmax`、`psum_bank_fmax` などの定数として持っているので、資料から写さなくてよい。512 という制約は行列積の出力が PSUM を通ることに固有で、DMA のタイルや要素ごとの演算のタイルは free の方向を partition あたり 224 KiB の範囲で自由に取れる。
 
@@ -52,55 +52,47 @@ def matmul_tiled(at, b):
 [matmul_tiled](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/shapes.py#L8-L32) から docstring を除いて引用した。入力の `at` は $A$ を転置して $[K, M]$ の形にしたもの、`b` は $[K, N]$ である。`P` は 128、`G` と `p` はカーネルを複数のプログラムで動かすときのプログラムの数と自分の番号で、1 つの物理コアで動かすときは `G = 1`、`p = 0` になる。外側のループは出力の行を 128 ずつ進め、その 128 行に必要な $A^\top$ の列の帯を $K/128$ 個のブロックに分けて SBUF に読み込む。この帯は、内側のループのすべての列のタイルで使い回す stationary である。内側のループは出力の列を 512 ずつ進め、$K$ のブロックのループで `b` の 128 × 512 の小片を読み込み、`s` の $k$ 番目のブロックと掛けて PSUM に足し込む。積み上がった PSUM の結果は VectorE で SBUF に写してから HBM に書き戻す。
 
 ![左は M × N の出力を 128 × 512 のタイルに分けた格子で、1 枚のタイルを強調している。右は、そのタイルを作るために、K のブロック k = 0 から 3 の stationary と moving の組を順に PSUM の同じバンクに積み上げる流れ](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/tiling-diagram-ja.png)
-*図 31-1: 出力のタイルと K ブロックの積み上げ*
+*図 32-1: 出力のタイルと K ブロックの積み上げ*
 
-# ワークショップ: matmul_tiled を 3 つの大きさで測る
+# ワークショップ: matmul_tiled の小さな大きさで上限と実測を比べる
 
 :::message alert
-**目標**: `matmul_tiled` では、演算の回数が増えるほど DMA の上限が TensorE の上限よりも長くなり、実測が DMA の上限の側に引っ張られることを実機で確かめる。
+**目標**: `matmul_tiled` の下限が TensorE の上限と DMA の上限の大きい方で決まり、実測がその下限の近くに乗ることを、いちばん小さな大きさで実機で確かめる。
 :::
 
 :::message
-**問い**: どちらの上限が実測を決めているかを確かめるには、`matmul_tiled` のどの大きさを測り、何と比べればよいだろうか。
+**問い**: この大きさで TensorE と DMA のどちらの上限が長いかを確かめるには、何を計算し、何と比べればよいだろうか。
 :::
 
 :::details 答えの一例
-出力の行の数 $M$、列の数 $N$、縮約の次元 $K$ を変えた 3 つの大きさを測る。入力は bf16、出力は fp32 である。測る前に、それぞれの TensorE の上限と DMA の上限を計算しておく。TensorE の上限は行列積の回数に $512 / 2.4\,\text{GHz} \approx 0.213$ µs を掛けたもの、DMA の上限は HBM の転送量を帯域の実測値 407 GB/s で割ったもので、どちらにも固定の 16 µs を足す。大きさが上がるにつれて DMA の上限が TensorE の上限よりどれだけ離れていくか、実測がどちらに近いかを見る。別の確かめ方として、同じ $K$ のまま $N$ だけを増やし、演算強度が roofline の分かれ目をまたぐ大きさを探す方法もある。
+出力の行の数 $M$、列の数 $N$、縮約の次元 $K$ を $128 \times 512 \times 1024$ に決め、測る前に TensorE の上限と DMA の上限を計算しておく。TensorE の上限は行列積の回数に $512 / 2.4\,\text{GHz} \approx 0.213$ µs を掛けたもの、DMA の上限は HBM の転送量を帯域の実測値 407 GB/s で割ったもので、どちらにも固定の 16 µs を足す。2 つの上限のうち長い方を下限とし、実測がその近くに乗るかを見る。別の確かめ方として、$K$ だけを増やして TensorE の上限を伸ばし、どこかで TensorE の上限の方が長くなる大きさを探す方法もある。
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドで 3 つの大きさを実行し、結果の JSON を `/tmp/nkiw-tiled.jsonl` に書く。2 つ目のコマンドで、その JSON から 2 つの上限を計算し、実測と並べて表にする。
+付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドでこの大きさを実行し、結果の JSON を `/tmp/nkiw-tiled-small.jsonl` に書く。2 つ目のコマンドで、その JSON から 2 つの上限を計算し、実測と並べて表にする。
 
 ```bash
-cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-tiled && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-tiled:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r matmul_tiled_128x512x1024 matmul_tiled_1024x1024x1024 matmul_tiled_2048x2048x2048 2>/dev/null" | tee /tmp/nkiw-tiled.jsonl
+cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-tiled-small && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-tiled-small:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r matmul_tiled_128x512x1024 2>/dev/null" | tee /tmp/nkiw-tiled-small.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-import re
 STARTUP = 16.0
 CLOCK = 2.4e9
 BW = 407e9
-B_BYTES = {
-    "matmul_tiled_128x512x1024": 1.5 * 2**20,
-    "matmul_tiled_1024x1024x1024": 22 * 2**20,
-    "matmul_tiled_2048x2048x2048": 152 * 2**20,
-}
-def mmcount(case):
-    M, N, K = map(int, re.search(r"(\d+)x(\d+)x(\d+)$", case).groups())
-    return (M // 128) * (N // 512) * (K // 128)
+MM_COUNT = 8
+B_BYTES = 1.5 * 2**20
 
+te_bound = MM_COUNT * 512 / CLOCK * 1e6 + STARTUP
+dma_bound = B_BYTES / BW * 1e6 + STARTUP
+bound = max(te_bound, dma_bound)
+side = "TensorE" if te_bound >= dma_bound else "DMA"
 print(f"{'case':32} {'correct':>7} {'TE_bound[us]':>12} {'DMA_bound[us]':>13} {'bound[us]':>9} {'boundby':>8} {'measured[us]':>12} {'measured/bound':>14}")
-for line in open("/tmp/nkiw-tiled.jsonl"):
+for line in open("/tmp/nkiw-tiled-small.jsonl"):
     if not line.startswith("{"):
         continue
     r = json.loads(line)
-    n = mmcount(r["case"])
-    te_bound = n * 512 / CLOCK * 1e6 + STARTUP
-    dma_bound = B_BYTES[r["case"]] / BW * 1e6 + STARTUP
-    bound = max(te_bound, dma_bound)
-    side = "TensorE" if te_bound >= dma_bound else "DMA"
     t = r["device_us_mean"]
     print(f"{r['case']:32} {str(r['correct']):>7} {te_bound:12.1f} {dma_bound:13.1f} {bound:9.1f} {side:>8} {t:12.1f} {t / bound:14.2f}")
 EOF
@@ -112,41 +104,29 @@ EOF
 ```text
 case                             correct TE_bound[us] DMA_bound[us] bound[us]  boundby measured[us] measured/bound
 matmul_tiled_128x512x1024           True         17.7          19.9      19.9      DMA         27.9           1.40
-matmul_tiled_1024x1024x1024         True         43.3          72.7      72.7      DMA         96.5           1.33
-matmul_tiled_2048x2048x2048         True        234.5         407.6     407.6      DMA        616.3           1.51
 ```
 
 :::message
 **穴埋め問題**: 結果の表を読んで、空欄を埋めよう。
 
-3 つのケースのどれでも、下限を決めているのは［ア］の上限である。2048 × 2048 × 2048 では、TensorE の上限は約［イ］µs だが DMA の上限は約［ウ］µs で、実測はその DMA の上限の約［エ］倍である。3 つのうち、実測が自分の下限からいちばん離れているのは［オ］のケースである。
+この大きさでは、TensorE の上限は約［ア］µs、DMA の上限は約［イ］µs で、下限を決めているのは［ウ］の上限である。実測は約 27.9 µs で、下限の約［エ］倍である。
 :::
 
 :::details 答えと解説
-［ア］は DMA、［イ］は約 234.5、［ウ］は約 407.6、［エ］は約 1.51、［オ］は 2048 × 2048 × 2048、である。
+［ア］は約 17.7、［イ］は約 19.9、［ウ］は DMA、［エ］は約 1.40、である。
 
-3 つのケースとも DMA の上限が TensorE の上限より長く、下限は常に DMA の側で決まる。`measured/bound` は 1.40、1.33、1.51 の順で、いちばん大きい 2048³ がいちばん下限から離れている。これは、`b` の同じ小片を読み直す回数が大きさとともに増え、DMA の出し方による追加の遅れも一緒に積み重なるためである。
+TensorE の上限は行列積 8 回に 1 回あたりの時間を掛けて求め、DMA の上限は転送量 1.5 MiB を帯域で割って求める。この大きさでは DMA の上限の方が長く、下限はその 19.9 µs になる。実測の 27.9 µs は下限の 1.40 倍で、下限より長いものの、同じ桁に収まっている。
 
-| ケース $M \times N \times K$ | 行列積の回数 | HBM の転送量 | TensorE の上限 | DMA の上限 | 実測 |
-|---|---:|---:|---:|---:|---:|
-| 128 × 512 × 1024 | 8 | 1.5 MiB | 約 18 µs | 約 20 µs | 27.9 µs |
-| 1024 × 1024 × 1024 | 128 | 22 MiB | 約 43 µs | 約 73 µs | 96.5 µs |
-| 2048 × 2048 × 2048 | 1024 | 152 MiB | 約 234 µs | 約 408 µs | 616.3 µs |
+![左は M × N の出力を 128 × 512 のタイルに分けた格子で、1 枚のタイルを強調している。右は、そのタイルを作るために、K のブロック k = 0 から 3 の stationary と moving の組を順に PSUM の同じバンクに積み上げる流れ](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/tiling-diagram-ja.png)
+*図 32-1: 出力のタイルと K ブロックの積み上げ*
 
-![matmul_tiled の 3 つのケースについて、TensorE の上限、DMA の上限、実測を棒で並べたもの。どのケースも DMA の上限の方が TensorE の上限より長く、実測は DMA の上限よりさらに長い](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/tiled-bounds-ja.png)
-*図 31-2: matmul_tiled の上限と実測*
-
-どの大きさでも、DMA の側の上限が TensorE の側の上限より長い理由は演算強度で説明できる。`b` の小片 1 枚 128 KiB は、1 回の行列積 $2 \times 128 \times 128 \times 512 \approx 16.8$ MFLOP にしか使われない。小片あたりの演算強度は $16.8 \times 10^6 / 131072 = 128$ FLOP/バイトである。roofline の分かれ目は、演算のスループットを帯域で割った演算強度である。1 つの物理コアでは、`matmul_rate_bf16` の実測から出した約 72 TFLOPS と帯域の約 407 GB/s から、$72 \times 10^{12} / (407 \times 10^9) \approx 177$ FLOP/バイトになる。128 は 177 より小さいので、小片あたりの計算は帯域で決まる側にある。
-
-2048 × 2048 × 2048 の場合、答えに必要なデータは、入力の $A$ と $B$ をそれぞれ 1 回ずつ読み、出力の $C$ を 1 回書く分だけで、合わせて $8 + 8 + 16 = 32$ MiB、407 GB/s なら約 82 µs である。`matmul_tiled` は 152 MiB を運んでおり、差の 120 MiB は `b` の同じ小片を読み直している分である。外側のループは出力の 128 行のまとまりを 16 個進め、このまとまりが変わるたびに `b` の全体を読むので、8 MiB を 16 回、合わせて 128 MiB 読む。1 回で足りる 8 MiB との差が 120 MiB にあたる。この読み直しは、`at` の帯を SBUF に置いたまま使い回し、`b` を毎回読み直すループの順番の選び方から来ている。次の節で、読み直しを無くしたカーネルを測り、転送量が最小の量まで下がったときに実測がどこまで下がるかを確かめる。
+DMA の上限が TensorE の上限より長い理由は演算強度で説明できる。`b` の小片 1 枚 128 KiB は、1 回の行列積 $2 \times 128 \times 128 \times 512 \approx 16.8$ MFLOP にしか使われない。小片あたりの演算強度は $16.8 \times 10^6 / 131072 = 128$ FLOP/バイトである。roofline の分かれ目は、演算のスループットを帯域で割った演算強度である。1 つの物理コアでは、`matmul_rate_bf16` の実測から出した約 72 TFLOPS と帯域の約 407 GB/s から、$72 \times 10^{12} / (407 \times 10^9) \approx 177$ FLOP/バイトになる。128 は 177 より小さいので、小片あたりの計算は帯域で決まる側にある。この章で使った $M \times N \times K$ の 3 つの数字のうち、$N$ と $K$ を増やすと演算の回数も転送量もどちらも増えるので、大きさを上げたときに 2 つの上限の差がどう動くかは、次の章で大きな大きさを測って確かめる。
 :::
 
 # 結果の考察
 
-この章の本質は、同じ答えを出す行列積でも、ループの回し方によってメモリから運ぶデータの量が変わり、その量の違いが実行時間の下限を動かすことである。ワークショップでは、大きさの違う 3 つの行列積を測り、どの大きさでも、演算にかかる時間よりもデータを運ぶ時間の方が長く、実行時間の下限を決めていることを確かめた。
+この章の本質は、同じ行列積でも、演算にかかる時間を見積もる式と、データを運ぶ時間を見積もる式の 2 つを別々に立てられ、下限はその長い方で決まることである。ワークショップでは、いちばん小さな大きさの行列積を測り、データを運ぶ時間の見積もりの方が演算にかかる時間の見積もりより長く、実測はその長い方の見積もりに近い値になることを確かめた。
 
-この章のカーネルは、出力の行列を小さなまとまりに分けて計算を進める中で、もう一方の入力の行列の同じ部分を何度も読み直す書き方になっている。読み直す回数は、出力をいくつのまとまりに分けるかで決まり、行列が大きくなるほど増える。読み直しをすればするほど、答えに本当に必要な最小の転送量との差が開き、実行時間の下限はその分だけ長くなる。
+この章のカーネルは、出力を小さなまとまりに分けて計算を進める。1 回に読み込む入力の小片に対して行う演算の量が少ないカーネルでは、演算にかかる時間よりもデータを運ぶ時間の方が長くなりやすい。
 
-演算にかかる時間とデータを運ぶ時間のどちらが長いかは、演算の回数をデータの量で割った値と、ハードウェアが持つ演算のスループットと転送の帯域の比を比べれば分かる。この章で見たカーネルは、1 回に読み込む入力の小片に対して行う演算の量が少なく、転送の帯域の方が先に効く側に入っていた。
-
-次の章では、この読み直しそのものを無くし、入力の行列を 1 回だけ読んで使い回すカーネルを測る。転送量が答えに必要な最小の量まで下がったとき、実行時間の下限と実測がどこまで縮むかを確かめる。第 32 章
+次の章では、同じカーネルをもっと大きな行列積で測り、大きさを上げたときにこの 2 つの見積もりの差がどう動くか、そして実測が下限からどれだけ離れていくかを確かめる。第 33 章

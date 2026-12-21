@@ -4,7 +4,7 @@ title: "TensorE の時間は流す列の数で決まる"
 
 # はじめに
 
-第 7 章 では、TensorE の最大のスループットを公開文書の TFLOPS で表の値として置いた。しかし、TensorE は FLOP の数そのもので時間が決まる部品ではない。第 3 章 で見たとおり、TensorE は stationary の行列を格子に置き、moving の行列の列を流し込んで計算する systolic array である。この章では、TensorE の時間が FLOP ではなく流す列の数で決まることを、stationary の形を変えた測定で確かめ、コードから命令の数を数えて部品の下限を出す。
+第 8 章 では、TensorE の最大のスループットを公開文書の TFLOPS で表の値として置いた。しかし、TensorE は FLOP の数そのもので時間が決まる部品ではない。第 4 章 で見たとおり、TensorE は stationary の行列を格子に置き、moving の行列の列を流し込んで計算する systolic array である。この章では、TensorE の時間が FLOP ではなく流す列の数で決まることを、stationary の形を変えた測定で確かめ、コードから命令の数を数えて部品の下限を出す。
 
 # TensorE の時間は列の数で決まる
 

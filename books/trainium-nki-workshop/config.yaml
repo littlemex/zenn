@@ -6,9 +6,10 @@ price: 0
 chapters:
   - 01-introduction
   - 02-roofline-first
-  - 03a-hierarchy-and-engines
-  - 03b-three-memories-and-dma
-  - 03c-bandwidth-and-code
+  - 03a-hierarchy-and-cores
+  - 03b-engines-and-dataflow
+  - 03c-three-memories-and-dma
+  - 03d-bandwidth-and-code
   - 04a-counting-f-and-b
   - 05a-per-component-roofline
   - 05b-tensore-counts-columns
@@ -35,7 +36,8 @@ chapters:
   - 13b-profiler-two-tiers
   - 13c-reading-engines
   - 14a-tile-shape-and-accumulate
-  - 14b-matmul-resident
+  - 14b-tile-transfer-scaling
+  - 14c-matmul-resident
   - 15a-contraction-reduction
   - 15b-stationary-moving
   - 15c-elementwise-layout
