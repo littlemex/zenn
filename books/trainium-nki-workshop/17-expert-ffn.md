@@ -51,7 +51,7 @@ def _rows_to_partitions(xt):
     return s
 ```
 
-[入力を partition に並べる関数](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/models.py#L8-L14)は、SBUF に $[128, K/128, T]$ の置き場を 1 つ取り、縮約する次元 $K = 4096$ を 128 行ずつ 32 回の DMA で写す。`s[:, k, :]` は k 番目の 128 行で、形は $[128, T]$ なので、そのまま TensorE の stationary に渡せる。入力は $T \le 128$ の BF16 なので、32 枚を合わせても最大 $4096 \times 128 \times 2$ バイト $= 1$ MiB で、up の射影が終わるまで SBUF に置いたまま使う。
+[入力を partition に並べる関数](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/models.py#L8-L14)は、SBUF に $[128, K/128, T]$ の置き場を 1 つ取り、縮約する次元 $K = 4096$ を 128 行ずつ 32 回の DMA で写す。`s[:, k, :]` は k 番目の 128 行で、形は $[128, T]$ なので、そのまま TensorE の stationary に渡せる。入力は $T \le 128$ の BF16 なので、32 枚を合わせても最大 $4096 \times 128 \times 2$ バイト $= 1$ MiB で、up の射影が終わるまで SBUF に置いたまま使う。
 
 # 1 つの PSUM のバンクに縮約を積む
 
@@ -67,7 +67,7 @@ def _project(s, w, c, accumulate_into):
         nisa.nc_matmul(dst=accumulate_into, stationary=s[:, k, :], moving=m, accumulate=k > 0)
 ```
 
-[512 列ぶんの射影](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/models.py#L17-L23)は、縮約する 4096 行を 128 行ずつに分けて 32 回の行列積を重ねる。k 回目のループは、重みの 128 行 × 512 列を 1 回の DMA で SBUF の `m` に読み、`nc_matmul` で `s[:, k, :]` を stationary、`m` を moving として掛けて、$[T, 512]$ の結果を PSUM に足す。`accumulate=k > 0` は、最初の 1 回だけ PSUM を上書きし、2 回目からは前の部分和に足すという指定である。32 回が終わると、PSUM には $c$ 番目の 512 列である $x W[:, 512c : 512(c+1)]$ が FP32 で残る。
+[512 列ぶんの射影](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/models.py#L17-L23)は、縮約する 4096 行を 128 行ずつに分けて 32 回の行列積を重ねる。k 回目のループは、重みの 128 行 × 512 列を 1 回の DMA で SBUF の `m` に読み、`nc_matmul` で `s[:, k, :]` を stationary、`m` を moving として掛けて、$[T, 512]$ の結果を PSUM に足す。`accumulate=k > 0` は、最初の 1 回だけ PSUM を上書きし、2 回目からは前の部分和に足すという指定である。32 回が終わると、PSUM には $c$ 番目の 512 列である $x W[:, 512c : 512(c+1)]$ が FP32 で残る。
 
 重みを読む DMA は、この関数の中にしか無い。1 回の DMA は $128 \times 512 \times 2$ バイト $= 128$ KiB で、ReLU² の up は 4 つの 512 列のそれぞれで 32 回、合わせて $4 \times 32 = 128$ 回の DMA になる。
 
@@ -91,7 +91,7 @@ def _project(s, w, c, accumulate_into):
             nisa.tensor_tensor(dst=hb[:, c * CW:(c + 1) * CW], data1=g, data2=pu, op=nl.multiply, engine=nisa.engine.vector)
 ```
 
-[活性化の分岐](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/models.py#L40-L52)の ReLU² 側は、ScalarE の `activation` が PSUM の `pu` を直接読んで ReLU を当て、VectorE の `tensor_tensor` が同じ値どうしを掛けて 2 乗にする。2 乗の結果は BF16 の `hb` に書かれるので、FP32 から BF16 への変換もこの 1 命令で済む。PSUM から HBM へ一度も戻さずに活性化を当てるところは、カーネル融合の章で見た形そのものである。
+[活性化の分岐](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/models.py#L40-L52)の ReLU² 側は、ScalarE の `activation` が PSUM の `pu` を直接読んで ReLU を当て、VectorE の `tensor_tensor` が同じ値どうしを掛けて 2 乗にする。2 乗の結果は BF16 の `hb` に書かれるので、FP32 から BF16 への変換もこの 1 命令で済む。PSUM から HBM へ一度も戻さずに活性化を当てるところは、カーネル融合の章で見た形そのものである。
 
 SwiGLU 側は、`_project` をもう 1 回呼んで gate の 512 列を別の PSUM のバンク `pg` に作る。ScalarE が `pg` に SiLU を当て、VectorE が SiLU の結果と、PSUM に残っている up の結果 `pu` を掛ける。違いは 2 点に絞れる。1 つ目に、gate の行列を読む DMA と行列積が 512 列ごとに 32 回ずつ増える。2 つ目に、要素ごとの積の相手が自分自身ではなく PSUM の `pu` になる。ScalarE と VectorE の命令の数はどちらも 512 列ごとに 1 回ずつで変わらない。
 
@@ -114,7 +114,7 @@ down の射影の縮約する次元は中間の幅 $I$ である。ところが 
         nisa.tensor_copy(dst=y[:, c * CW:(c + 1) * CW], src=pd, engine=nisa.engine.vector)
 ```
 
-[transpose と down の射影](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/models.py#L53-L62)は、$I = 2048$ を 128 列ずつ 16 回 transpose する。`nc_transpose` は TensorE で動かし、結果はいったん PSUM の `pt` に出るので、VectorE の `tensor_copy` で SBUF の `hT` に移す。そのあと down の射影は、隠れ層の幅 $H = 4096$ を 8 つの 512 列に切り、それぞれで 16 回の行列積を PSUM に積む。512 列ができるたびに VectorE の `tensor_copy` で SBUF の `y` に写し、8 つがそろった `y` を最後に 1 回の DMA で HBM に書く。down の DMA は $8 \times 16 = 128$ 回で、ReLU² と SwiGLU で同じである。
+[transpose と down の射影](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/models.py#L53-L62)は、$I = 2048$ を 128 列ずつ 16 回 transpose する。`nc_transpose` は TensorE で動かし、結果はいったん PSUM の `pt` に出るので、VectorE の `tensor_copy` で SBUF の `hT` に移す。そのあと down の射影は、隠れ層の幅 $H = 4096$ を 8 つの 512 列に切り、それぞれで 16 回の行列積を PSUM に積む。512 列ができるたびに VectorE の `tensor_copy` で SBUF の `y` に写し、8 つがそろった `y` を最後に 1 回の DMA で HBM に書く。down の DMA は $8 \times 16 = 128$ 回で、ReLU² と SwiGLU で同じである。
 
 重みを読む DMA の回数をカーネル全体で数えると、ReLU² は up の 128 回と down の 128 回で 256 回、SwiGLU は gate の 128 回が足されて 384 回になる。どれも 128 KiB の DMA である。重み以外の DMA は、入力を写す 32 回と、結果を HBM に書く 1 回である。
 
@@ -141,7 +141,7 @@ us-east-2 の trn2.48xlarge で、`workshop.py` の 4 つのケースを測っ�
 
 DMA を 128 KiB に刻む影響は、読むだけのケースでも見える。同じ 32 MiB を 2 本のキューに交互に出して読むだけの時間は、1 MiB の DMA を使う `stream_b8192_q2` が 99.3 µs、128 KiB の DMA を使う `stream_b1024_q2` が 155.3 µs だった。ReLU² の expert の 239.6 µs は、この 155.3 µs よりさらに $239.6 - 155.3 = 84.3$ µs 長い。expert の DMA は重みの各行から 1 KiB ずつを飛び飛びに読むが、同じ 1 KiB の刻みで読むだけの `stream_p128_c256_contiguous` と `stream_p128_c256_strided` は 87.2 µs と 87.4 µs だったので、飛び飛びに読むことはこの差の説明にならない。この 84.3 µs には、キューを指定しない発行、256 回の行列積、活性化、transpose、PSUM から SBUF への写し、入力と出力の DMA の時間がまとめて入っている。行列積だけなら最初の節の見積もりで約 60 µs なので、読み込みと行列積が重ならずに順に進んでいれば差の大半を説明できるが、この章の測定は内訳を分けていない。
 
-下限との差を縮めるために試せるのは、パイプラインと allocation の章と DMA の章で見た、重みの DMA を大きくまとめ、次の行を前の行列積のあいだに読み始めるやり方である。同じリポジトリの nki-roofline のベンチマークに、DMA の発行の仕方を組み直す前と後を、別の expert で測った結果がある。その expert は隠れ層の幅 8192、中間の幅 4096、FP8 の重みで、2 個の物理コアをまとめた論理コア 1 個で動かす。組み直した後のケースの名前は `expert_relu2_i4096_tb1_tuned` と `expert_relu2_i4096_tb128_tuned` である。組み直した点は 4 つで、DMA を 1 本のキューにまとめること、2 乗を 512 列ごとに計算すること、up の重みを 1 回 8 KiB の DMA で読むこと、down の重みを 1 回の DMA で 4 ブロック読むことである。この組み直しで、1 トークンでは 148.5 µs が 138.6 µs に、128 トークンでは 175.2 µs が 158.2 µs に[縮んだ](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-roofline/README.md#L76-L88)。
+下限との差を縮めるために試せるのは、パイプラインと allocation の章と DMA の章で見た、重みの DMA を大きくまとめ、次の行を前の行列積のあいだに読み始めるやり方である。同じリポジトリの nki-roofline のベンチマークに、DMA の発行の仕方を組み直す前と後を、別の expert で測った結果がある。その expert は隠れ層の幅 8192、中間の幅 4096、FP8 の重みで、2 個の物理コアをまとめた論理コア 1 個で動かす。組み直した後のケースの名前は `expert_relu2_i4096_tb1_tuned` と `expert_relu2_i4096_tb128_tuned` である。組み直した点は 4 つで、DMA を 1 本のキューにまとめること、2 乗を 512 列ごとに計算すること、up の重みを 1 回 8 KiB の DMA で読むこと、down の重みを 1 回の DMA で 4 ブロック読むことである。この組み直しで、1 トークンでは 148.5 µs が 138.6 µs に、128 トークンでは 175.2 µs が 158.2 µs に[縮んだ](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-roofline/README.md#L76-L88)。
 
 この expert は幅もデータ型もコアの数もこの章のカーネルと違うので、時間そのものは比べられない。読み取れるのは、同じ重みを読む expert でも、DMA の出し方と 2 乗を計算する場所を組み直すと、組み直す前と比べて時間が 1 トークンでは約 7%、128 トークンでは約 10% 短くなったという結果である。4 つの変更のどれが効いたかと、この章のカーネルで下限の 2.7〜3.0 倍ある時間が同じ組み直しでどこまで縮むかは、この結果からは言えない。この組み直しをしても、同じ中間の幅 $I$ なら SwiGLU が読む重みは ReLU² の 1.5 倍のままである。
 

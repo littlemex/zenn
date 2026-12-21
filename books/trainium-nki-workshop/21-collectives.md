@@ -71,7 +71,7 @@ busbw は、ring で送るバイト数を仮定して時間を正規化した値
 
 # collectives.sh で nccom-test を回す
 
-測定は、`collectives.sh` の次の [2 重のループ](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/collectives.sh#L16-L25)で回す。ループの中のコメントは、スクリプトのものをそのまま載せている。
+測定は、`collectives.sh` の次の [2 重のループ](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/collectives.sh#L16-L25)で回す。ループの中のコメントは、スクリプトのものをそのまま載せている。
 
 ```bash
 for op in $OPS; do
@@ -88,7 +88,7 @@ done
 
 外側のループが集団通信の種類、内側のループが rank の数である。`-r` が rank の数、`-d bf16` がデータの型である。`-b 8 -e 512M -f 4` は、メッセージの大きさを 8 バイトから 4 倍ずつ 512 MiB まで増やす指定である。`-n 20 -w 5` は、各大きさで 5 回の warm-up (測らない空回し) のあとに 20 回を測る指定である。`--report-to-json-file` で、大きさごとの結果を JSON に残す。
 
-rank の数で割り切れない大きさは、nccom-test が失敗として報告する。測りたい範囲には影響しないので、[結果をまとめるスクリプト](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/summarize.py#L22-L26)は busbw の無い行を捨てる。残った行から、大きさ、平均の時間、busbw を読む。nccom-test は内部で neuron-bench を呼ぶので、スクリプトの先頭で Neuron のツールの置き場を `PATH` に足している。
+rank の数で割り切れない大きさは、nccom-test が失敗として報告する。測りたい範囲には影響しないので、[結果をまとめるスクリプト](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/summarize.py#L22-L26)は busbw の無い行を捨てる。残った行から、大きさ、平均の時間、busbw を読む。nccom-test は内部で neuron-bench を呼ぶので、スクリプトの先頭で Neuron のツールの置き場を `PATH` に足している。
 
 この本の測定は、次のコマンドでほかのケースとまとめて流した。
 
@@ -177,7 +177,7 @@ $$
 
 # expert parallel と集団通信の選び方
 
-MoE の expert を複数のコアに分ける方法を expert parallel と呼び、EP と略す。vLLM Neuron には、[Trn2 と Trn3 を制約つきで対象にした EP の設計](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/vllm-neuron/docs/design/parallelism/expert_parallelism.html)がある。
+MoE の expert を複数のコアに分ける方法を expert parallel と呼び、EP と略す。vLLM Neuron には、[Trn2 と Trn3 を制約つきで対象にした EP の設計](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/vllm-neuron/docs/design/parallelism/expert_parallelism.html)がある。一方、訓練の側では、TorchTitan Neuron の [EP を使う訓練のチュートリアル](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/training/torchtitan/tutorials/tutorial-expert-parallelism-training.html)が対象にしているのは Trn3 だけである。EP をどのチップで使えるかは、使うフレームワークの文書でそのつど確かめる必要がある。この本では、EP を使ったモデルを動かしてはいない。この節で読むのは、EP が使う集団通信の時間である。
 
 この設計では、MoE の層のときだけ、テンソル並列の rank のグループを EP のグループとして読み替える。attention などの層は、通常のテンソル並列のまま動く。expert は初期化のときに連続した塊で rank に割り当てられ、rank $k$ は $k$ 番目の塊の expert を持つ。トークンの受け渡しには、入力をまとめて処理する prefill で all_gather と reduce_scatter を、1 トークンずつ進む decode で all_reduce を使う。データ並列 (同じモデルを複数並べて別々の入力を処理する並列化) と組み合わせるときは、EP の数をテンソル並列の数とデータ並列の数の積にそろえる。
 

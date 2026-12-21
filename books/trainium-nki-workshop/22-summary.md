@@ -69,7 +69,7 @@ ReLU² の expert の FFN は、トークン 1 個のとき 239.6 µs かかっ�
 
 # 手元で再現する
 
-この本のカーネルと測定は、すべて [awsome-aws-neuron の nki-workshop](https://github.com/littlemex/awsome-aws-neuron/tree/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop) にある。trn2.48xlarge の上で、ほかのジョブが NeuronCore を使っていないときに、次のコマンドで全部のケースのコンパイル、NumPy との答え合わせ、時間の測定、1 個から 64 個までの論理コアの同時実行、集団通信の測定を実行できる。
+この本のカーネルと測定は、すべて [awsome-aws-neuron の nki-workshop](https://github.com/littlemex/awsome-aws-neuron/tree/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop) にある。trn2.48xlarge の上で、ほかのジョブが NeuronCore を使っていないときに、次のコマンドで全部のケースのコンパイル、NumPy との答え合わせ、時間の測定、1 個から 64 個までの論理コアの同時実行、集団通信の測定を実行できる。
 
 ```bash
 git clone https://github.com/littlemex/awsome-aws-neuron.git
@@ -79,7 +79,7 @@ cd awsome-aws-neuron/micro-benchmarks/nki-workshop
 
 この本のコードは、feat/nki-workshop ブランチのコミット 226d407 のものである。このコミットで run.sh を通して実行し、全部のケースが NumPy と一致した。この本の数字と比べるときは、このコミットを checkout してから実行すればよい。
 
-[run.sh](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/run.sh) は、固定したコンテナのイメージの中で各カーネルをコンパイルして NEFF (`kernel.neff` というファイル) を作り、Neuron のランタイムの Python のバインディングである nrtpy で論理コアに載せて実行する。結果は `~/awsome-aws-neuron-results/nki-workshop/` の `nki-workshop-result.json` にまとまる。最後に、何件のケースが NumPy と一致したかと、ケースごとの時間が表として出る。
+[run.sh](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/run.sh) は、固定したコンテナのイメージの中で各カーネルをコンパイルして NEFF (`kernel.neff` というファイル) を作り、Neuron のランタイムの Python のバインディングである nrtpy で論理コアに載せて実行する。結果は `~/awsome-aws-neuron-results/nki-workshop/` の `nki-workshop-result.json` にまとまる。最後に、何件のケースが NumPy と一致したかと、ケースごとの時間が表として出る。
 
 1 つのケースだけを試すときは、5 章のコマンドと同じように固定したイメージの中で、`python3 workshop.py run <作業用のディレクトリ> <ケースの名前>` を実行すればよい。ケースの一覧は `python3 workshop.py cases` で出る。
 

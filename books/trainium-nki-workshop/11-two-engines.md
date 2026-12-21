@@ -50,7 +50,7 @@ def two_engines(st, mv, a, reps=256, mode="both"):
     return out
 ```
 
-[kernels/combine.py の two_engines](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/combine.py#L47-L75)
+[kernels/combine.py の two_engines](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/combine.py#L47-L75)
 
 上の抜き出しは、関数の docstring を省いてある。入力は 3 つある。`st` は $[128, 1]$、`mv` は $[128, 512]$ で、どちらも BF16 の行列積の入力である。`st` は行列積の stationary で、トークン 1 個にあたる。`mv` は moving で、512 列ある。`a` は $[128, 512]$ の FP32 で、relu をかける入力である。最初に 3 つとも SBUF に運び、ループの間は DMA を出さない。
 
@@ -92,7 +92,7 @@ $$
 
 この見積もりは、入力の DMA や `memset` のように `mm` と `act` に共通の部分のうち、起動の 16 µs に収まらない分を 2 回数えているので、大きめである。それでも実測の 102.1 µs は見積もりより約 58 µs 短い。起動を引いて 58.3 µs の行列積の仕事は、relu と同じ時間帯にほぼ丸ごと重なった。
 
-行列積と relu を並べる同じ形の比較は、[別の回数と別の測り方でも測ってある](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-roofline/README.md)。
+行列積と relu を並べる同じ形の比較は、[別の回数と別の測り方でも測ってある](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-roofline/README.md)。
 
 ## 片方ずつの時間を見積もる
 

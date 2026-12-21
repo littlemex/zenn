@@ -41,7 +41,7 @@ def tile_copy(a):
     return out
 ```
 
-[kernels/basics.py の tile_copy](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/basics.py#L9-L18)
+[kernels/basics.py の tile_copy](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/basics.py#L9-L18)
 
 `P = 128` は、SBUF と PSUM のパーティションの数である。TensorE の格子の行の数でもあり、この本のカーネルのファイルはどれもこの定数を持つ。`tile_copy` 自体は `P` を参照せず、配列の形を入力の `a.shape` から取る。
 
@@ -75,7 +75,7 @@ def add(a, b):
     return out
 ```
 
-[kernels/basics.py の add](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/basics.py#L21-L31)
+[kernels/basics.py の add](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/basics.py#L21-L31)
 
 前半は `tile_copy` と同じ形である。HBM の `a` と `b` を、DMA で SBUF の `x` と `y` に運ぶ。
 
@@ -103,7 +103,7 @@ NKI の関数は、そのままでは Python の関数にすぎない。デバ�
                 raise RuntimeError("the compiler wrote no kernel.neff")
 ```
 
-[workshop.py の run のコンパイルの部分](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py#L234-L244)
+[workshop.py の run のコンパイルの部分](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/workshop.py#L234-L244)
 
 `nki.jit` は、Python の関数を NKI のカーネルとして扱うための入口である。`case["fn"]` が、`tile_copy` や `add` のようなカーネルの関数である。`_to_subclass(StandaloneKernel, target="trn2", artifacts_dir=d)` は、そのカーネルを、ほかのフレームワークを通さずに単独でコンパイルする形に変える。`target="trn2"` で Trainium2 向けにし、`artifacts_dir=d` でコンパイルの成果物の置き場をケースごとのディレクトリ `d` にする。`_to_subclass` は、名前がアンダースコアで始まる内部の関数である。そのため、この書き方は、この本が固定したイメージに入っている NKI のバージョンでの書き方として読んでほしい。
 
@@ -127,7 +127,7 @@ NEFF ができたら、nrtpy でデバイスに載せて実行する。nrtpy は
             b = m.benchmark(ins, outs, warmup_iter=5, benchmark_iter=20, mode="device")
 ```
 
-[workshop.py の run の実行の部分](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py#L247-L253)
+[workshop.py の run の実行の部分](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/workshop.py#L247-L253)
 
 `NrtpyModel.load_from_neff` は、NEFF を論理コア 1 個に載せる。`run.sh` は、環境変数 `NEURON_RT_VISIBLE_CORES` で、コンテナから見えるコアを既定で論理コア 0 番だけに絞るので、NEFF はそのコアに載る。LNC=2 の論理コアは物理コアを 2 個持つが、`grid=1` のケースが使うのはそのうちの 1 個である。
 
@@ -149,7 +149,7 @@ def close(got, want, tol):
     return err <= tol, err
 ```
 
-[workshop.py の close](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py#L212-L216)
+[workshop.py の close](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/workshop.py#L212-L216)
 
 `want` は、ケースごとに NumPy で書いた正解である。`tile_copy` なら入力そのもの、`add` なら `a + b` である。`_np` で、どちらも FP32 の配列にそろえる。出力は `reshape` で正解の形にそろえるので、要素の数が同じなら、形の違いはこの関数では検出しない。
 
@@ -174,7 +174,7 @@ $$
     add("add_f512", "first-kernel", b.add, lambda: dict(a=f32(128, 512), b=f32(128, 512)), lambda a, b: a + b)
 ```
 
-[workshop.py のこの章のケース](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py#L55-L56)
+[workshop.py のこの章のケース](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/workshop.py#L55-L56)
 
 引数は、ケースの名前、章の名前、カーネルの関数、入力を作る関数、正解を作る関数の順である。入力は `f32(128, 512)` で、シードを 0 に固定した 1 つの乱数生成器から作る `[128, 512]` の FP32 の配列である。生成器はすべてのケースで共有するので、同じケースを同じ順に流せば同じ入力になる。自分のカーネルを試したいときは、`kernels/` のファイルに関数を書き、この形の行を 1 行足せばよい。
 

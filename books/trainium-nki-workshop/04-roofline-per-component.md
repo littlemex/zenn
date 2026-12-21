@@ -64,7 +64,7 @@ $$
 
 # コードで命令を数える
 
-TensorE の最大のスループットを実測で確かめるために、データを SBUF に置いたまま行列積を何度も繰り返すカーネル [`matmul_rate`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/shapes.py#L94-L113) を書いた。docstring は省いて載せる。
+TensorE の最大のスループットを実測で確かめるために、データを SBUF に置いたまま行列積を何度も繰り返すカーネル [`matmul_rate`](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/shapes.py#L94-L113) を書いた。docstring は省いて載せる。
 
 ```python
 def matmul_rate(st, mv, reps=1024, double_fp8=False):
@@ -101,7 +101,7 @@ FLOP で見ると、$1024 \times 2 \times 128 \times 128 \times 512 \approx 1.72
 
 1 つ目は、2 つの演算が順番に並ぶ場合である。行列積の結果に活性化関数をかけるのがその例である。2 つを別々のカーネルにすると、間の結果を HBM に書いて読み戻す転送が増え、DMA の仕事 $W_{\text{DMA}}$ が増える。2 つを 1 つのカーネルにまとめると、間の結果は PSUM や SBUF に残り、転送が消える。まとめたカーネルを fused kernel と呼ぶ。trn2.48xlarge で測ると、行列積のあと ReLU をかけるカーネルは、まとめた `mm_relu_fused` が 114.8 µs、間に HBM の往復を入れた `mm_relu_hbm` が 121.7 µs だった。この差の詳細は第 9 章で読む。
 
-2 つ目は、2 つの演算が互いの結果を使わない場合である。部品ごとの下限の式は、順番に走らせても同時に走らせても、長い方の時間を返す。違うのは実測が下限に届くかどうかで、別々の部品で同時に走らせれば、実測は 2 つの和ではなく長い方に近づく。これを NKI のカーネル [`two_engines`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/combine.py#L47-L75) で確かめた。docstring と、ループの後で結果を HBM に書く行は省いて載せる。
+2 つ目は、2 つの演算が互いの結果を使わない場合である。部品ごとの下限の式は、順番に走らせても同時に走らせても、長い方の時間を返す。違うのは実測が下限に届くかどうかで、別々の部品で同時に走らせれば、実測は 2 つの和ではなく長い方に近づく。これを NKI のカーネル [`two_engines`](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/combine.py#L47-L75) で確かめた。docstring と、ループの後で結果を HBM に書く行は省いて載せる。
 
 ```python
 def two_engines(st, mv, a, reps=256, mode="both"):

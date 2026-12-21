@@ -24,7 +24,7 @@ NeuronCore は、DMA、TensorE、ScalarE、VectorE などが別々に動く部�
 
 # stream_exp のコード
 
-この章のカーネル [`stream_exp`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/shapes.py#L72-L91) は、ブロックを順に読み込み、ScalarE で指数関数を取り、行ごとの合計を積み上げる。docstring がタイルにあたる単位を block と呼ぶので、この章でも以下ではブロックと書く。次のコードは、その docstring を除いて引用した。
+この章のカーネル [`stream_exp`](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/shapes.py#L72-L91) は、ブロックを順に読み込み、ScalarE で指数関数を取り、行ごとの合計を積み上げる。docstring がタイルにあたる単位を block と呼ぶので、この章でも以下ではブロックと書く。次のコードは、その docstring を除いて引用した。
 
 ```python
 def stream_exp(a, depth=2):
@@ -115,7 +115,7 @@ exp そのものは 1.9 µs で、見積もりの約 1.3 µs より長かった�
 
 # 展開した命令の列の長さ
 
-展開されるループには、もう 1 つ気をつけることがある。ループを展開すると、命令の数がそのまま増える。この章の測定では、命令の列がある長さを超えると、同じ命令でも 1 つあたりの時間が急に伸びた。次の 2 行は、これを測ったカーネル [`matmul_rate`](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/shapes.py#L107-L108) のループである。
+展開されるループには、もう 1 つ気をつけることがある。ループを展開すると、命令の数がそのまま増える。この章の測定では、命令の列がある長さを超えると、同じ命令でも 1 つあたりの時間が急に伸びた。次の 2 行は、これを測ったカーネル [`matmul_rate`](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/shapes.py#L107-L108) のループである。
 
 ```python
     for i in range(reps):
@@ -148,7 +148,7 @@ neuron-explorer で、境目より下の 9216 回と、境目より上の回数�
 
 9216 回では、行列積は前の命令の終わりを待たずに 0.216 µs の間隔で次々に始まる。1 つの命令は始まってから終わるまでに 0.379 µs かかるが、前後の命令が重なって進むので、間隔は 0.216 µs で済む。境目より上では、命令は 1 つ前の終わりを待つので、0.584 µs かかる命令が 0.640 µs の間隔で 1 つずつ進む。待つ条件は NEFF の命令に書き込まれているので、コンパイラが、命令の数がある数を超えたところで順番の守らせ方を切り替えていると読める。なぜこの数で切り替わるのかは、公開の資料では確かめられていない。
 
-展開した回数を増やして測るときは、1 回あたりの時間が回数によらず一定かを確かめてほしい。この現象は、`matmul_rate_bf16_r4096`、`r8192`、`r9472`、`r9536`、`r12288`、`r16384` の [6 つのケース](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/workshop.py)で再現できる。表の 1024 回は `matmul_rate_bf16` のケースである。256 回と 2048 回は、同じカーネルの `reps` だけを変えて測った値で、`workshop.py` のケースには入っていない。
+展開した回数を増やして測るときは、1 回あたりの時間が回数によらず一定かを確かめてほしい。この現象は、`matmul_rate_bf16_r4096`、`r8192`、`r9472`、`r9536`、`r12288`、`r16384` の [6 つのケース](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/workshop.py)で再現できる。表の 1024 回は `matmul_rate_bf16` のケースである。256 回と 2048 回は、同じカーネルの `reps` だけを変えて測った値で、`workshop.py` のケースには入っていない。
 
 # PSUM のバンクの使い方
 

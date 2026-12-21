@@ -95,7 +95,7 @@ def matmul_tiled(at, b):
     return out
 ```
 
-[matmul_tiled](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/shapes.py#L8-L32) から docstring を除いて引用した。
+[matmul_tiled](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/shapes.py#L8-L32) から docstring を除いて引用した。
 
 コードの中の `P` は、ファイルの先頭で 128 と定義した partition の数である。2 行目と 3 行目で、入力の形から $K$、$M$、$N$ を取り出す。4 行目と 5 行目の `G` と `p` は、カーネルを複数のプログラムで動かすときの、プログラムの数と自分の番号である。1 つの物理コアで動かすときは `G = 1`、`p = 0` になる。複数のコアで分けて動かす話は、コアを増やす章で扱う。6 行目は、出力を HBM の上に確保する。`nl.shared_hbm` は、すべてのプログラムから見える HBM の領域である。
 
@@ -168,7 +168,7 @@ TensorE と DMA の 2 つの上限に、答えに必要な最小の転送量か�
                 nisa.nc_matmul(dst=ps, stationary=s[:, k, :], moving=bs[:, k, ni * 512:(ni + 1) * 512], accumulate=k > 0)
 ```
 
-[matmul_resident](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/extras.py#L39-L98) の前半である。$K$、$M$、$N$ を入力の形から取り出す最初の 2 行と、後半の PSUM から SBUF へのコピーと書き戻しは、`matmul_tiled` と同じなので省いた。
+[matmul_resident](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/extras.py#L39-L98) の前半である。$K$、$M$、$N$ を入力の形から取り出す最初の 2 行と、後半の PSUM から SBUF へのコピーと書き戻しは、`matmul_tiled` と同じなので省いた。
 
 2 行目から 4 行目で、`b` の全体を `[128, K/128, N]` の形で SBUF に読み込む。$K$ の 128 行ずつが 1 回の DMA で、1 命令で $128 \times 2048 \times 2$ バイト、つまり 512 KiB を運ぶ。`engine=q[k % 2]` で、2 つのキューに交互に出す。2048 の bf16 なら `b` は 8 MiB で、partition あたり 64 KiB を使う。partition あたり 224 KiB の SBUF に収まる。13 行目と 14 行目の行列積の moving は、HBM から読んだ小片ではなく、SBUF に置いた `bs` の一部である。
 

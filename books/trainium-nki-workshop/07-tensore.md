@@ -80,7 +80,7 @@ def matmul(at, b):
     return out
 ```
 
-[kernels/basics.py の matmul](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/basics.py#L76-L95)
+[kernels/basics.py の matmul](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/basics.py#L76-L95)
 
 コードの中の `P` は、ファイルの先頭で 128 と定義した定数で、パーティションの数であり、TensorE の格子の段数でもある。
 
@@ -143,7 +143,7 @@ def matmul_rate(st, mv, reps=1024, double_fp8=False):
     return out
 ```
 
-[kernels/shapes.py の matmul_rate](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/shapes.py#L94-L113)
+[kernels/shapes.py の matmul_rate](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/shapes.py#L94-L113)
 
 `st` は $[128, 128]$、`mv` は $[128, 512]$ で、どちらも最大の大きさである。ループの中では DMA を出さず、SBUF に置いたままの `s` と `m` で `nc_matmul` を 1,024 回出す。結果は同じ PSUM の `ps` に足し込み続けるので、最後の `ps` は $1{,}024 \times s^{\top} m$ になる。
 
@@ -161,7 +161,7 @@ FLOP の数は $1{,}024 \times 2 \times 128 \times 128 \times 512 \approx 1.72 \
 
 同じカーネルの回数を 8,192 回に増やすと、起動を含めても 1 命令あたり 218 ns だった。9,472 回でも 218 ns だったが、9,536 回以上では 1 命令あたり 641〜642 ns に延びた。neuron-explorer で命令の列を見ると、この境界より短い命令の列では、行列積 1 命令は 379 ns かかりながら 216 ns おきに重なって始まっていた。境界を超えた命令の列では、すべての行列積に 1 つ前の行列積の完了を待つ条件が付き、間隔が 640 ns になっていた。詳しくはソフトウェアパイプラインの章で扱う。そのため、この章の約 77 TFLOPS は 9,472 回までの命令の列についての値である。
 
-stationary の列の数 $M$ を変えても命令 1 回の時間がほぼ変わらないことは、2 つのエンジンの章のカーネル [two_engines](https://github.com/littlemex/awsome-aws-neuron/blob/9d79c5427e4c11ab83693a2c16f25d5f8c5ce6f2/micro-benchmarks/nki-workshop/kernels/combine.py) の行列積だけのモードで確かめられる。このモードは、stationary が $[128, 1]$、moving が $[128, 512]$ の BF16 の行列積を 256 回続け、1 つの物理コアで 74.3 µs だった。起動の約 16 µs を引くと 1 命令あたり約 228 ns で、$M = 128$ の約 219 ns と比べて約 4% 長い。このモードは行列積のほかに DMA 5 回、memset 2 回、eviction 1 回を出しており、その時間も約 228 ns に入っている。回数をそろえて比べると、`matmul_rate` を 256 回にした $M = 128$ の測定は起動を含めて 1 命令あたり 290 ns で、このモードの $74.3 \div 256 \approx 290$ ns と同じだった。FLOP で数えると約 0.58 TFLOPS で、「同じ FLOP の数でも時間は形で決まる」の節で計算した約 0.6 TFLOPS と合う。
+stationary の列の数 $M$ を変えても命令 1 回の時間がほぼ変わらないことは、2 つのエンジンの章のカーネル [two_engines](https://github.com/littlemex/awsome-aws-neuron/blob/b74215bd4f77743adde2d654abc226f82e643bdf/micro-benchmarks/nki-workshop/kernels/combine.py) の行列積だけのモードで確かめられる。このモードは、stationary が $[128, 1]$、moving が $[128, 512]$ の BF16 の行列積を 256 回続け、1 つの物理コアで 74.3 µs だった。起動の約 16 µs を引くと 1 命令あたり約 228 ns で、$M = 128$ の約 219 ns と比べて約 4% 長い。このモードは行列積のほかに DMA 5 回、memset 2 回、eviction 1 回を出しており、その時間も約 228 ns に入っている。回数をそろえて比べると、`matmul_rate` を 256 回にした $M = 128$ の測定は起動を含めて 1 命令あたり 290 ns で、このモードの $74.3 \div 256 \approx 290$ ns と同じだった。FLOP で数えると約 0.58 TFLOPS で、「同じ FLOP の数でも時間は形で決まる」の節で計算した約 0.6 TFLOPS と合う。
 
 `matmul_rate` を FP8 で動かすと 239.9 µs で、BF16 の 240.1 µs とほぼ同じだった。公開値では cFP8 が BF16 の 2 倍の 158 TFLOPS だが、`perf_mode` が `none` の FP8 では、TensorE の時間は BF16 と同じである。低精度の章の測定では、`double_row` モードを指定すると、`none` の場合と比べて、同じ時間で 1 命令の FLOP が 2 倍になる。
 
