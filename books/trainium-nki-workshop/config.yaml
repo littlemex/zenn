@@ -1,4 +1,4 @@
-title: "NKI Workshop: Neuron のカーネルを上限から組み立てる"
+title: "Awsome NKI Workshop"
 summary: "AWS Neuron の NeuronCore の上で、NKI を使ってカーネルを書く。1 つの演算の上限から始め、演算を増やす、エンジンを重ねる、コアを増やす、の順に、コードと実機の測定で確かめていく。"
 topics: ["aws", "trainium", "neuron", "nki", "llm"]
 published: false

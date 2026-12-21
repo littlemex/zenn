@@ -32,7 +32,7 @@ def gather_rows(table, idx):
 
 [行を集めるカーネル](https://github.com/https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/models.py#L68-L82)は 3 回の DMA でできている。1 回目は行の番号を SBUF の `ix` に読む。2 回目が本題で、表を `table.ap(...)` という access pattern で読む。
 
-access pattern は、HBM のどの番地をどの順に読むかを書く記法である。表の列の数を $D$ とすると、`pattern=[[D, P], [1, D]]` は 2 段の繰り返しで、外側は「$D$ 要素ずつ進みながら $P = 128$ 回」、内側は「1 要素ずつ進みながら $D$ 回」を意味する。これだけなら表の先頭から 128 行を順に読むことになる。`vector_offset=ix` と `indirect_dim=0` を足すと、0 番目の次元である外側の繰り返しの位置が、決まった間隔ではなく `ix` の値で決まる。partition $p$ は表の `ix[p]` 行目を読むことになり、1 回の DMA で表のばらばらな 128 行が SBUF の 128 個の partition にそろう。3 回目の DMA は結果を HBM に書き戻すだけである。
+access pattern は、HBM のどの番地をどの順に読むかを書く記法である。表の列の数を $D$ とすると、`pattern=[[D, P], [1, D]]` は 2 重の繰り返しで、外側は「$D$ 要素ずつ進みながら $P = 128$ 回」、内側は「1 要素ずつ進みながら $D$ 回」を意味する。これだけなら表の先頭から 128 行を順に読むことになる。`vector_offset=ix` と `indirect_dim=0` を足すと、0 番目の次元である外側の繰り返しの位置が、決まった間隔ではなく `ix` の値で決まる。partition $p$ は表の `ix[p]` 行目を読むことになり、1 回の DMA で表のばらばらな 128 行が SBUF の 128 個の partition にそろう。3 回目の DMA は結果を HBM に書き戻すだけである。
 
 この章の時間は、特に断らない限り、us-east-2 の trn2.48xlarge の物理コア 1 個で、この book が固定したイメージと nrtpy 2.36.47 を使い、デバイスの時計で測った 20 回の平均である。この章では、$[128, 512]$ の FP32 のタイル 1 個、つまり 256 KiB を HBM から SBUF に読んで HBM に書き戻すだけのカーネルの 15.9 µs を、1 回の起動の固定の費用として約 16 µs と置く。この値は 256 KiB の読み込みと書き戻しを 1 回ずつ含むので、起動の費用そのものの上限である。そのため、16 µs を引いて出す帯域は実際よりやや高めに、1 命令あたりの時間はやや短めに出る。このケースは 19.1 µs で、出力は NumPy の `table[idx[:, 0]]` と一致した。同じ 256 KiB を indirect ではない DMA で読んで書き戻すコピーのカーネルの 15.9 µs と比べると、$19.1 - 15.9 = 3.2$ µs 長い。この差は、行の番号の読み込みと、$128 \times 1024 \times 2$ バイトつまり 256 KiB の BF16 の収集を indirect DMA にしたことを合わせたもので、内訳は測っていない。
 

@@ -8,11 +8,11 @@ title: "コアのあいだで値を合わせる集団通信を nccom-test で測
 
 この章は 3 つの部分からなる。最初に、集団通信の種類と、集団通信のデータの通り道が 1 チップの中のメモリの階層の先にあることを見る。次に、Neuron のツールに入っている [nccom-test](https://awsdocs-neuron.readthedocs-hosted.com/en/latest/tools/neuron-sys-tools/nccom-test.html) を、リポジトリの `collectives.sh` で回す。trn2.48xlarge の 1 台の上で、all_reduce、all_gather、reduce_scatter、all_to_all の 4 種類の集団通信の帯域とレイテンシーを、通信に参加するコアの数とメッセージの大きさを変えて測る。最後に、計算と通信を重ねる考え方と、MoE の expert を複数のコアに分ける expert parallel を、測った数字と公開文書で位置づける。読み終えると、trn2.48xlarge の 1 台の中について、分けた計算を合わせる部分にどれだけの時間がかかり、どの集団通信を選ぶとどれだけ違うかを、nccom-test の数字から見積もれるようになる。
 
-# メモリの階層がチップの外へ 1 段延びる
+# メモリの階層がチップの外へ 1 層延びる
 
-ハードウェアの章で見たメモリの階層は、PSUM、SBUF、HBM の 3 段だった。近いほど速くて小さく、遠いほど遅くて大きい。チップの外にも、この並びの続きがある。ただし、続きにあるのはデータの置き場ではなく、ほかのチップの HBM へデータを運ぶ通り道である。チップどうしを直接つなぐ NeuronLink と、インスタンスどうしをつなぐ [EFA](https://aws.amazon.com/hpc/efa/) である。EFA は Elastic Fabric Adapter の略である。この章で測るのは 1 台の trn2.48xlarge の中だけなので、扱うのは NeuronLink までの 1 段である。
+ハードウェアの章で見たメモリの階層は、PSUM、SBUF、HBM の 3 層だった。近いほど速くて小さく、遠いほど遅くて大きい。チップの外にも、この並びの続きがある。ただし、続きにあるのはデータの置き場ではなく、ほかのチップの HBM へデータを運ぶ通り道である。チップどうしを直接つなぐ NeuronLink と、インスタンスどうしをつなぐ [EFA](https://aws.amazon.com/hpc/efa/) である。EFA は Elastic Fabric Adapter の略である。この章で測るのは 1 台の trn2.48xlarge の中だけなので、扱うのは NeuronLink までの 1 層である。
 
-| 段 | 範囲 | 役割 |
+| 層 | 範囲 | 役割 |
 |---|---|---|
 | PSUM | 物理コアの中 | 行列積の部分和を積む |
 | SBUF | 物理コアの中 | エンジンが直接読み書きする作業の置き場 |

@@ -55,7 +55,7 @@ def tile_copy(a):
 
 ![tile_copy and how workshop.py runs it. Top: dma_copy moves a [128, 512] from HBM to t in SBUF, and another dma_copy moves it to out in HBM. Bottom: the Python function goes through nki.jit and StandaloneKernel to kernel.neff, which nrtpy loads on one core, runs once to compare with NumPy, and then benchmarks with the device clock. copy_f512 takes 15.9 microseconds and add_f512 17.5](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/first-kernel.png)
 
-図の上段が、いま読んだ `tile_copy` のデータの道である。下段は、この関数を実行用のファイルにしてデバイスで実行し、NumPy と照合して時間を測るまでの流れで、「NEFF を作る」の節から順に説明する。
+図の上半分が、いま読んだ `tile_copy` のデータの道である。下半分は、この関数を実行用のファイルにしてデバイスで実行し、NumPy と照合して時間を測るまでの流れで、「NEFF を作る」の節から順に説明する。
 
 # 2 枚の配列を足す
 
@@ -81,7 +81,7 @@ def add(a, b):
 
 `nisa.tensor_tensor` は、2 つの配列の要素どうしで演算をする命令である。`data1` と `data2` が入力、`dst` が書き先で、`op=nl.add` で足し算を選び、`engine=nisa.engine.vector` で VectorE に実行させる。入力も出力も SBUF にあるので、この命令は HBM に触れない。
 
-最後に、結果の `z` を DMA で HBM の `out` に書き戻す。運ぶ、計算する、書き戻すの 3 段は、第 2 章の図のデータの道と同じ順である。
+最後に、結果の `z` を DMA で HBM の `out` に書き戻す。運ぶ、計算する、書き戻すの 3 つのステップは、第 2 章の図のデータの道と同じ順である。
 
 # NEFF を作る
 

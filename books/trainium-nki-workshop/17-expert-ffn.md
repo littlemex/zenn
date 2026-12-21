@@ -4,7 +4,7 @@ title: "MoE の expert 1 個を NKI で書き ReLU² と SwiGLU を比べる"
 
 # はじめに
 
-この章では、Mixture of Experts を略した MoE の層にある expert 1 個を、1 本の NKI カーネルとして書く。expert は feed-forward network を略した FFN の小さなもので、重みの行列で幅を広げる up の射影、活性化関数、重みの行列で幅を戻す down の射影の 3 段でできている。ここまでの章で別々に見てきた DMA、TensorE、ScalarE、VectorE、transpose、PSUM の使い方が、1 本のカーネルの中で全部つながる。
+この章では、Mixture of Experts を略した MoE の層にある expert 1 個を、1 本の NKI カーネルとして書く。expert は feed-forward network を略した FFN の小さなもので、重みの行列で幅を広げる up の射影、活性化関数、重みの行列で幅を戻す down の射影の 3 つのステップでできている。ここまでの章で別々に見てきた DMA、TensorE、ScalarE、VectorE、transpose、PSUM の使い方が、1 本のカーネルの中で全部つながる。
 
 扱う活性化関数は 2 つある。1 つは ReLU を 2 乗する ReLU² で、重みの行列は up と down の 2 枚で済む。もう 1 つは SwiGLU で、gate という 3 枚目の行列を読み、gate 側に SiLU を当ててから up 側と要素ごとに掛ける。この章を読み終えると、2 つの違いが NKI のコードのどの行に現れ、実行時間のどこに効くかを、roofline の言葉で説明できるようになる。
 
@@ -35,7 +35,7 @@ $\odot$ は要素ごとの積である。$\operatorname{silu}(z) = z \cdot \sigm
 
 ![expert 1 個の流れ。SBUF の xT から TensorE の up の行列積で PSUM へ、ScalarE と VectorE の活性化で BF16 に、transpose で hT に、down の行列積で y へ進む。w_up と w_gate と w_down は HBM から 128 × 512 の DMA で読む](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/ch17-expert-flow.png)
 
-図のとおり、カーネルは up の行列積、活性化、transpose、down の行列積の 4 つの段でできている。重みは HBM から 128 行 × 512 列ずつ読み、入力と途中の値はすべて SBUF と PSUM の中に置いたままにする。
+図のとおり、カーネルは up の行列積、活性化、transpose、down の行列積の 4 つのステップでできている。重みは HBM から 128 行 × 512 列ずつ読み、入力と途中の値はすべて SBUF と PSUM の中に置いたままにする。
 
 # 入力を partition に並べる
 
@@ -95,7 +95,7 @@ def _project(s, w, c, accumulate_into):
 
 SwiGLU 側は、`_project` をもう 1 回呼んで gate の 512 列を別の PSUM のバンク `pg` に作る。ScalarE が `pg` に SiLU を当て、VectorE が SiLU の結果と、PSUM に残っている up の結果 `pu` を掛ける。違いは 2 点に絞れる。1 つ目に、gate の行列を読む DMA と行列積が 512 列ごとに 32 回ずつ増える。2 つ目に、要素ごとの積の相手が自分自身ではなく PSUM の `pu` になる。ScalarE と VectorE の命令の数はどちらも 512 列ごとに 1 回ずつで変わらない。
 
-SwiGLU は 1 つの 512 列のために `pu` と `pg` の 2 つを PSUM に同時に置くので、up の段で同時に使う PSUM のバンクは ReLU² の 2 倍になる。
+SwiGLU は 1 つの 512 列のために `pu` と `pg` の 2 つを PSUM に同時に置くので、up のステップで同時に使う PSUM のバンクは ReLU² の 2 倍になる。
 
 # transpose して down の縮約を partition に移す
 
@@ -154,7 +154,7 @@ NKI のコードから見ると、2 つの活性化の違いはモデルの精�
 | 読む重み | $W_\text{up}$、$W_\text{down}$ の 2 枚 | $W_\text{gate}$ を足した 3 枚 |
 | up 側の行列積と DMA | 512 列ごとに 32 回 | 512 列ごとに 64 回 |
 | 活性化の命令 | ScalarE の ReLU、VectorE の 2 乗 | ScalarE の SiLU、VectorE の積 |
-| up の段で 512 列ごとに使う PSUM のバンク | 1 | 2 |
+| up のステップで 512 列ごとに使う PSUM のバンク | 1 | 2 |
 | 同じ $I$ のときの、重みのバイト数で決まる下限の比 | 1 | 1.5 |
 
 隠れ層の幅を $H$ として、SwiGLU の中間の幅 $I$ を ReLU² の 3 分の 2 にすると、$3 \times H \times \tfrac{2}{3} I = 2 \times H \times I$ で重みのバイト数がそろい、重みのバイト数で決まる下限と、重みの DMA と行列積の回数もそろう。そろうと言えるのは下限と回数までで、この幅の組では時間を測っていない。このカーネルは $I$ が 512 の倍数であることを前提にするので、ちょうど 3 分の 2 にできるのは ReLU² の $I$ が 1536 の倍数の場合である。どちらを選ぶかは、モデルの精度で決めることである。カーネルの側から言えるのは 2 つである。同じ $I$ なら、SwiGLU は ReLU² の 1.5 倍の重みを読む。この章の測定では、トークンの数 $T = 1$ で SwiGLU の時間は ReLU² の 1.42 倍になった。
@@ -163,4 +163,4 @@ DMA の出し方を直す手は時間を下限に近づけるが、下限その�
 
 # まとめ
 
-expert 1 個は、up の射影を PSUM に積み、ScalarE と VectorE で活性化を当て、transpose で縮約の向きを変えてから down の射影を積む、という 4 段の NKI カーネルで書ける。隠れ層の幅 $H = 4096$、中間の幅 $I = 2048$、BF16 の expert を trn2.48xlarge の物理コア 1 個で測ると、トークンの数 $T$ が 1 のときと 128 のときの時間の差は約 5 µs で、SwiGLU は gate の 3 枚目の重みを読むぶん、$T = 1$ で ReLU² の 239.6 µs の約 1.42 倍の 339.2 µs になった。128 KiB の DMA を 1 回ずつ発行するこの章のカーネルでは、測った時間は、約 407 GB/s の帯域と重みのバイト数で決まる時間の下限の 2.7〜3.0 倍だった。
+expert 1 個は、up の射影を PSUM に積み、ScalarE と VectorE で活性化を当て、transpose で縮約の向きを変えてから down の射影を積む、という 4 ステップの NKI カーネルで書ける。隠れ層の幅 $H = 4096$、中間の幅 $I = 2048$、BF16 の expert を trn2.48xlarge の物理コア 1 個で測ると、トークンの数 $T$ が 1 のときと 128 のときの時間の差は約 5 µs で、SwiGLU は gate の 3 枚目の重みを読むぶん、$T = 1$ で ReLU² の 239.6 µs の約 1.42 倍の 339.2 µs になった。128 KiB の DMA を 1 回ずつ発行するこの章のカーネルでは、測った時間は、約 407 GB/s の帯域と重みのバイト数で決まる時間の下限の 2.7〜3.0 倍だった。

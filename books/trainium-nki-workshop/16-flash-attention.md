@@ -10,7 +10,7 @@ title: "FlashAttention でスコアの行列を作らずに attention を計算�
 
 # スコアの行列はどこで生まれるか
 
-系列の長さを $S$、ヘッドの次元を $d$ とする。1 つのヘッドの attention は、次の 3 段で計算する。
+系列の長さを $S$、ヘッドの次元を $d$ とする。1 つのヘッドの attention は、次の 3 つのステップで計算する。
 
 $$
 \mathbf{S} = \frac{Q K^\top}{\sqrt{d}}, \qquad A = \operatorname{softmax}(\mathbf{S}), \qquad O = A V
@@ -22,7 +22,7 @@ $$
 
 # 書き出しがなぜ無駄なのか
 
-素朴な attention は、3 段を別々に実行し、そのたびに $S \times S$ の行列を HBM に書いて読み直す。$Q K^\top$ を計算して $\mathbf{S}$ を HBM に書き、$\mathbf{S}$ を読んで softmax を取って $A$ を書き、$A$ を読んで $V$ を掛けて出力を書く。
+素朴な attention は、3 つのステップを別々に実行し、そのたびに $S \times S$ の行列を HBM に書いて読み直す。$Q K^\top$ を計算して $\mathbf{S}$ を HBM に書き、$\mathbf{S}$ を読んで softmax を取って $A$ を書き、$A$ を読んで $V$ を掛けて出力を書く。
 
 この書き方には 2 つの損がある。1 つ目は容量の損で、$S \times S$ の行列を丸ごと確保する必要がある。2 つ目は帯域の損で、$S \times S$ の行列を書いて読み直す往復が、HBM の帯域を使う。しかも、attention の中間の行列は一度使えば捨てるので、HBM に置く意味がもともとない。最終的に欲しいのは $S \times d$ の出力 $O$ だけである。
 
