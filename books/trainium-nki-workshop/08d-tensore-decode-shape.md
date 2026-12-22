@@ -44,16 +44,17 @@ $t_{\text{TensorE}}$ は TensorE の時間で、和は命令の列の全体で�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで `two_engines_mm` を実行し、結果の JSON を `/tmp/nkiw-08c.jsonl` に書く。2 つ目のコマンドで、その JSON から 1 命令あたりの時間を計算し、$M = 128$ の基準値と比べる。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで `two_engines_mm` を実行し、結果の JSON を `/tmp/nkiw-08c.jsonl` に書く。2 つ目のコマンドで、その JSON から 1 命令あたりの時間を計算し、$M = 128$ の基準値と比べる。1 つ目のコマンドの次の行は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、引く固定費をこのファイルから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r two_engines_mm 2>/dev/null" | tee /tmp/nkiw-08c.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 2>/dev/null" > /tmp/nkiw-launch.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-LAUNCH = 16.0
+LAUNCH = next(json.loads(l)["device_us_mean"] for l in open("/tmp/nkiw-launch.jsonl") if l.startswith("{"))
 REPS = 256
 M128_BF16_US = 240.1
 M128_REPS = 1024

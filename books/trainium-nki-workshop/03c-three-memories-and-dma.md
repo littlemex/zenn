@@ -66,16 +66,17 @@ DMA の転送には 1 回ごとに固定の費用がかかる。転送の命令�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドの次の行は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、引く固定費をこのファイルから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r stream_p4_c2048 stream_p16_c2048 stream_p32_c2048 stream_p64_c2048 stream_p128_c2048 2>/dev/null" | tee /tmp/nkiw-03b.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 2>/dev/null" > /tmp/nkiw-launch.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-LAUNCH_US = 16
+LAUNCH_US = next(json.loads(l)["device_us_mean"] for l in open("/tmp/nkiw-launch.jsonl") if l.startswith("{"))
 TOTAL = 16 * 2 ** 20
 PARTS = {"stream_p4_c2048": 4, "stream_p16_c2048": 16, "stream_p32_c2048": 32, "stream_p64_c2048": 64, "stream_p128_c2048": 128}
 print(f"total = {TOTAL / 2 ** 20:.0f} MiB, launch cost = {LAUNCH_US} us")

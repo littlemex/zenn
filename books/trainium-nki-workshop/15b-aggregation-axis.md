@@ -56,16 +56,17 @@ def transpose(x):
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで `transpose_128x4096` を実行し、結果の JSON を `/tmp/nkiw-15a.jsonl` に書く。2 つ目のコマンドで、その JSON から固定時間と転送の下限を引いた残りを計算する。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで `transpose_128x4096` を実行し、結果の JSON を `/tmp/nkiw-15a.jsonl` に書く。2 つ目のコマンドで、その JSON から固定時間と転送の下限を引いた残りを計算する。1 つ目のコマンドの次の行は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、引く固定費をこのファイルから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r transpose_128x4096 2>/dev/null" | tee /tmp/nkiw-15a.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 2>/dev/null" > /tmp/nkiw-launch.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-FIXED = 16.0
+FIXED = next(json.loads(l)["device_us_mean"] for l in open("/tmp/nkiw-launch.jsonl") if l.startswith("{"))
 BW = 407e9
 BYTES = 2 * 2 ** 20
 transfer = BYTES / BW * 1e6

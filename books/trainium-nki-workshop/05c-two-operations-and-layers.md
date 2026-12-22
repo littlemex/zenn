@@ -69,16 +69,17 @@ TensorE だけを使う時間、ScalarE だけを使う時間、両方を 1 つ�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドの次の行は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、引く固定費をこのファイルから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r two_engines_mm two_engines_act two_engines_both mm_relu_fused mm_relu_hbm 2>/dev/null" | tee /tmp/nkiw-05c.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 2>/dev/null" > /tmp/nkiw-launch.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-LAUNCH_US = 16
+LAUNCH_US = next(json.loads(l)["device_us_mean"] for l in open("/tmp/nkiw-launch.jsonl") if l.startswith("{"))
 rows = {}
 for line in open("/tmp/nkiw-05c.jsonl"):
     if not line.startswith("{"):

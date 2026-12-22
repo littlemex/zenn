@@ -25,16 +25,17 @@ title: "2 つの演算器を重ねて動かす"
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで `both` のケースを実行し、結果の JSON を `/tmp/nkiw-two-engines-overlap.jsonl` に書く。2 つ目のコマンドで、第 29 章 で確かめた TensorE と ScalarE それぞれの仕事の予想を使って 2 つの見積もりを計算し、実測と並べて表にする。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで `both` のケースを実行し、結果の JSON を `/tmp/nkiw-two-engines-overlap.jsonl` に書く。2 つ目のコマンドで、第 29 章 で確かめた TensorE と ScalarE それぞれの仕事の予想を使って 2 つの見積もりを計算し、実測と並べて表にする。1 つ目のコマンドの次の行は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、引く固定費をこのファイルから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r two_engines_both 2>/dev/null" | tee /tmp/nkiw-two-engines-overlap.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 2>/dev/null" > /tmp/nkiw-launch.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-STARTUP = 16.0
+STARTUP = next(json.loads(l)["device_us_mean"] for l in open("/tmp/nkiw-launch.jsonl") if l.startswith("{"))
 REPS = 256
 CLOCK = 2.4e9
 COLS = 512

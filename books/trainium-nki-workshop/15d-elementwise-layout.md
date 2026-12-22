@@ -53,16 +53,17 @@ VectorE は [0.96 GHz で動く](https://awsdocs-neuron.readthedocs-hosted.com/e
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 3 つのケースを実行し、結果の JSON を `/tmp/nkiw-15c.jsonl` に書く。2 つ目のコマンドで、その JSON から VectorE と DMA のそれぞれの見積もりと実測を並べる。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 3 つのケースを実行し、結果の JSON を `/tmp/nkiw-15c.jsonl` に書く。2 つ目のコマンドで、その JSON から VectorE と DMA のそれぞれの見積もりと実測を並べる。1 つ目のコマンドの次の行は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、引く固定費をこのファイルから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r gate_1x8192 gate_128x64 gate_128x8192 2>/dev/null" | tee /tmp/nkiw-15c.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 2>/dev/null" > /tmp/nkiw-launch.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-FIXED = 16.0
+FIXED = next(json.loads(l)["device_us_mean"] for l in open("/tmp/nkiw-launch.jsonl") if l.startswith("{"))
 VFREQ = 0.96e9
 BW = 407e9
 SHAPE = {

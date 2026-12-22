@@ -66,16 +66,17 @@ trn2 で型を小さくして得られるのは FP8 までで、演算の側は 
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドの次の行は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、引く固定費をこのファイルから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r stream_dtype_fp32 stream_dtype_bf16 stream_dtype_fp8 2>/dev/null" | tee /tmp/nkiw-ch20b.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 2>/dev/null" > /tmp/nkiw-launch.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-LAUNCH = 16.0
+LAUNCH = next(json.loads(l)["device_us_mean"] for l in open("/tmp/nkiw-launch.jsonl") if l.startswith("{"))
 BYTES = {"stream_dtype_fp32": 32 * 2 ** 20, "stream_dtype_bf16": 16 * 2 ** 20, "stream_dtype_fp8": 8 * 2 ** 20}
 DMA = {"stream_dtype_fp32": 512 * 2 ** 10, "stream_dtype_bf16": 256 * 2 ** 10, "stream_dtype_fp8": 128 * 2 ** 10}
 base_bytes = BYTES["stream_dtype_fp32"]

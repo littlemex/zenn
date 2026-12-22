@@ -55,16 +55,18 @@ TensorE は 512 列の行列積 1 回の時間を測った `matmul_rate_bf16` �
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 6 つのケースを実行し、結果の JSON を `/tmp/nkiw-17d.jsonl` に書く。2 つ目のコマンドで、エンジンごとの見積もりと 1 ステップの実測を比べる。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 6 つのケースを実行し、結果の JSON を `/tmp/nkiw-17d.jsonl` に書く。2 つ目のコマンドで、エンジンごとの見積もりと 1 ステップの実測を比べる。1 つ目のコマンドの次の行は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、引く固定費をこのファイルから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_rate_bf16 act_seq_exp stream_p128_c256_contiguous stream_p128_c64_contiguous attention_s512 attention_s2048 2>/dev/null" | tee /tmp/nkiw-17d.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 2>/dev/null" > /tmp/nkiw-launch.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-startup = 16.0
+startup = next(json.loads(l)["device_us_mean"] for l in open("/tmp/nkiw-launch.jsonl") if l.startswith("{"))
+REPS = {"matmul_rate_bf16": 1024, "act_seq_exp": 256, "stream_p128_c256_contiguous": 128, "stream_p128_c64_contiguous": 512}
 rows = {}
 for line in open("/tmp/nkiw-17d.jsonl"):
     if not line.startswith("{"):
@@ -72,10 +74,10 @@ for line in open("/tmp/nkiw-17d.jsonl"):
     r = json.loads(line)
     rows[r["case"]] = r
 
-per_matmul512 = (rows["matmul_rate_bf16"]["device_us_mean"] - startup) / rows["matmul_rate_bf16"]["iterations"]
-per_exp = (rows["act_seq_exp"]["device_us_mean"] - startup) / rows["act_seq_exp"]["iterations"]
-per_dma_key = (rows["stream_p128_c256_contiguous"]["device_us_mean"] - startup) / rows["stream_p128_c256_contiguous"]["iterations"]
-per_dma_value = (rows["stream_p128_c64_contiguous"]["device_us_mean"] - startup) / rows["stream_p128_c64_contiguous"]["iterations"]
+per_matmul512 = (rows["matmul_rate_bf16"]["device_us_mean"] - startup) / REPS["matmul_rate_bf16"]
+per_exp = (rows["act_seq_exp"]["device_us_mean"] - startup) / REPS["act_seq_exp"]
+per_dma_key = (rows["stream_p128_c256_contiguous"]["device_us_mean"] - startup) / REPS["stream_p128_c256_contiguous"]
+per_dma_value = (rows["stream_p128_c64_contiguous"]["device_us_mean"] - startup) / REPS["stream_p128_c64_contiguous"]
 
 tensore = per_matmul512 * (1536 / 512)
 scalare = per_exp

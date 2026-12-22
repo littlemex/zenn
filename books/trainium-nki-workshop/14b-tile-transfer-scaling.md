@@ -23,17 +23,18 @@ title: "行列積が大きくなるほど転送の読み直しが効いてくる
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 2 つの大きさを実行し、結果の JSON を `/tmp/nkiw-tiled-scaling.jsonl` に書く。2 つ目のコマンドで、その JSON から 2 つの上限を計算し、実測と並べて表にする。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 2 つの大きさを実行し、結果の JSON を `/tmp/nkiw-tiled-scaling.jsonl` に書く。2 つ目のコマンドで、その JSON から 2 つの上限を計算し、実測と並べて表にする。1 つ目のコマンドの次の行は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、引く固定費をこのファイルから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_tiled_1024x1024x1024 matmul_tiled_2048x2048x2048 2>/dev/null" | tee /tmp/nkiw-tiled-scaling.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 2>/dev/null" > /tmp/nkiw-launch.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
 import re
-STARTUP = 16.0
+STARTUP = next(json.loads(l)["device_us_mean"] for l in open("/tmp/nkiw-launch.jsonl") if l.startswith("{"))
 CLOCK = 2.4e9
 BW = 407e9
 B_BYTES = {

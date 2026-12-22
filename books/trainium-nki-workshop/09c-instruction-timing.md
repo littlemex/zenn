@@ -73,16 +73,17 @@ def act_sequence(a, ops=("relu",), reps=256):
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目で 3 つのケースを実行して結果の JSON を `/tmp/nkiw-09c.jsonl` に書き、2 つ目で起動を引いて 256 で割った命令 1 回の時間を計算する。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目で 3 つのケースを実行して結果の JSON を `/tmp/nkiw-09c.jsonl` に書き、2 つ目で起動を引いて 256 で割った命令 1 回の時間を計算する。1 つ目のコマンドの次の行は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、引く固定費をこのファイルから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r act_seq_relu act_seq_exp act_seq_relu_exp 2>/dev/null" | tee /tmp/nkiw-09c.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 2>/dev/null" > /tmp/nkiw-launch.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-LAUNCH = 16.0
+LAUNCH = next(json.loads(l)["device_us_mean"] for l in open("/tmp/nkiw-launch.jsonl") if l.startswith("{"))
 REPS = 256
 naive = 512 / 1.2e9 * 1e6
 print(f"launch ~= {LAUNCH:.1f} us, reps = {REPS}, 1 cycle/col naive estimate for 512 cols = {naive:.3f} us")
