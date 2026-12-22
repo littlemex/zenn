@@ -43,7 +43,7 @@ title: "64 個の論理コアを同時に動かす"
 # ワークショップ: 1 個から 64 個の論理コアを同時に動かす
 
 :::message
-このワークショップは trn2.48xlarge が要る。付録の最初の `export INSTANCE_TYPE=trn2.48xlarge` で作ったクラスタで流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
+このワークショップは trn2.48xlarge が要る。付録の「trn2.48xlarge を使う章の前に」の手順で、作業用の Pod を trn2.48xlarge のノードに立て直してから流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
 :::
 
 :::message alert
@@ -59,21 +59,21 @@ title: "64 個の論理コアを同時に動かす"
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。nccom-test と同じく、nrtpy が論理コアを使うので、ほかのジョブと同時に流さないでほしい。`stream_1g_grid1` と `matmul_rate_bf16_long_grid1` が `grid=1` の 1 つの program の build、`stream_1g` と `matmul_rate_bf16_long` が grid を付けない 2 つの program の build である。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。nccom-test と同じく、nrtpy が論理コアを使うので、ほかのジョブと同時に流さないでほしい。`_grid1` で終わる 2 つのケースが `grid=1` の 1 つの program の build、`_griddefault` で終わる 2 つのケースが grid を付けない 2 つの program の build である。最初の `build` で 4 つのケースをビルドしてから、ケースを 1 つずつ `cores` に渡す。`cores` の引数は、ケースの名前、1 つのコアで繰り返す回数、動かす論理コアの組の並びである。`0`、`0-1`、`0-3`、`0-63:4`、`0-63` は、論理コア 1、2、4、16、64 個にあたる。
 
 ```bash
-cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-ch21b && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-ch21b:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0-63 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py cores /r stream_1g stream_1g_grid1 matmul_rate_bf16_long matmul_rate_bf16_long_grid1 --sets 1,2,4,0-63:4,0-63 --iters 100 2>/dev/null" | tee /tmp/nkiw-ch21b.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0-63; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py build /r stream_1g_griddefault stream_1g_grid1 matmul_rate_bf16_long_griddefault matmul_rate_bf16_long_grid1 > /dev/null 2>&1; for c in stream_1g_griddefault stream_1g_grid1 matmul_rate_bf16_long_griddefault matmul_rate_bf16_long_grid1; do python3 workshop.py cores /r \$c 100 0 0-1 0-3 0-63:4 0-63 2>/dev/null; done" | tee /tmp/nkiw-ch21b.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
 rows = [json.loads(l) for l in open("/tmp/nkiw-ch21b.jsonl") if l.startswith("{")]
-base = {r["case"]: r["slowest_ms"] for r in rows if r["n_cores"] == 1}
-rows.sort(key=lambda r: (r["case"], r["n_cores"]))
-print(f"{'case':28} {'n_cores':>7} {'slowest[ms]':>11} {'ratio_vs_1core':>14}")
+base = {r["case"]: r["max_ms"] for r in rows if len(r["cores"]) == 1}
+rows.sort(key=lambda r: (r["case"], len(r["cores"])))
+print(f"{'case':34} {'n_cores':>7} {'slowest[ms]':>11} {'ratio_vs_1core':>14}")
 for r in rows:
-    print(f"{r['case']:28} {r['n_cores']:7d} {r['slowest_ms']:11.3f} {r['slowest_ms'] / base[r['case']]:14.4f}")
+    print(f"{r['case']:34} {len(r['cores']):7d} {r['max_ms']:11.3f} {r['max_ms'] / base[r['case']]:14.4f}")
 EOF
 ```
 :::
@@ -81,27 +81,27 @@ EOF
 コマンドの結果の一例を示す。`n_cores` が同時に動かした論理コアの数、`slowest` がその中でいちばん遅かったコアの 1 回あたりの時間、`ratio_vs_1core` が同じケースの 1 コアのときとの比である。
 
 ```text
-case                         n_cores slowest[ms] ratio_vs_1core
-matmul_rate_bf16_long              1      10.570         1.0000
-matmul_rate_bf16_long              2      10.576         1.0006
-matmul_rate_bf16_long              4      10.578         1.0008
-matmul_rate_bf16_long             16      10.599         1.0027
-matmul_rate_bf16_long             64      10.648         1.0074
-matmul_rate_bf16_long_grid1        1      10.558         1.0000
-matmul_rate_bf16_long_grid1        2      10.565         1.0007
-matmul_rate_bf16_long_grid1        4      10.566         1.0008
-matmul_rate_bf16_long_grid1       16      10.581         1.0022
-matmul_rate_bf16_long_grid1       64      10.606         1.0045
-stream_1g                          1       1.618         1.0000
-stream_1g                          2       1.627         1.0056
-stream_1g                          4       1.627         1.0056
-stream_1g                         16       1.632         1.0087
-stream_1g                         64       1.710         1.0569
-stream_1g_grid1                    1       2.636         1.0000
-stream_1g_grid1                    2       2.642         1.0023
-stream_1g_grid1                    4       2.642         1.0023
-stream_1g_grid1                   16       2.647         1.0042
-stream_1g_grid1                   64       2.687         1.0193
+case                               n_cores slowest[ms] ratio_vs_1core
+matmul_rate_bf16_long_grid1              1      10.558         1.0000
+matmul_rate_bf16_long_grid1              2      10.565         1.0007
+matmul_rate_bf16_long_grid1              4      10.566         1.0008
+matmul_rate_bf16_long_grid1             16      10.581         1.0022
+matmul_rate_bf16_long_grid1             64      10.606         1.0045
+matmul_rate_bf16_long_griddefault        1      10.570         1.0000
+matmul_rate_bf16_long_griddefault        2      10.576         1.0006
+matmul_rate_bf16_long_griddefault        4      10.578         1.0008
+matmul_rate_bf16_long_griddefault       16      10.599         1.0027
+matmul_rate_bf16_long_griddefault       64      10.648         1.0074
+stream_1g_grid1                          1       2.636         1.0000
+stream_1g_grid1                          2       2.642         1.0023
+stream_1g_grid1                          4       2.642         1.0023
+stream_1g_grid1                         16       2.647         1.0042
+stream_1g_grid1                         64       2.687         1.0193
+stream_1g_griddefault                    1       1.618         1.0000
+stream_1g_griddefault                    2       1.627         1.0056
+stream_1g_griddefault                    4       1.627         1.0056
+stream_1g_griddefault                   16       1.632         1.0087
+stream_1g_griddefault                   64       1.710         1.0569
 ```
 
 :::message
@@ -111,7 +111,7 @@ stream_1g_grid1                   64       2.687         1.0193
 :::
 
 :::details 答えと解説
-［ア］は `stream_1g`、［イ］は 1.057、［ウ］は 1.01、［エ］は 1.01 である。
+［ア］は `stream_1g_griddefault`、［イ］は 1.057、［ウ］は 1.01、［エ］は 1.01 である。
 
 ![1 個から 64 個の論理コアを同時に動かしたときの、1 回あたりの時間の 1 コアに対する比。どのカーネルも 16 コアまでは 1.01 以内で、64 コアでは program 2 つで 1 GiB を読むカーネルが 1.057、ほかは 1.02 以内に収まる](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/cores-scaling-ja.png)
 *図 58-1: 1 個から 64 個の論理コアを同時に動かしたときの時間の比*

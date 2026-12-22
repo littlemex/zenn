@@ -91,7 +91,7 @@ $$
 :::
 
 :::details テストコマンド
-新しい測定は要らない。付録の準備が終わった trn2.48xlarge で `matmul_tiled` と `matmul_resident` のコードを読み、`b` を読む `dma_copy` がどのループの中にあるかを確かめる。
+新しい測定は要らない。付録で手元に取得したリポジトリで `matmul_tiled` と `matmul_resident` のコードを読み、`b` を読む `dma_copy` がどのループの中にあるかを確かめる。
 
 ```bash
 cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop

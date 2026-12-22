@@ -42,10 +42,10 @@ DMA の時間の下限にも幅がある。第 41 章 の約 181 µs は、1 つ
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。64 個の $[128, 2048]$ fp32 のブロック、合わせて 64 MiB は 第 41 章 と同じである。1 つ目のコマンドで `stream_exp_depth4` を実行し、結果の JSON を `/tmp/nkiw-16b.jsonl` に書く。2 つ目のコマンドで、実測を下限の目安の両端と比べる。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。64 個の $[128, 2048]$ fp32 のブロック、合わせて 64 MiB は 第 41 章 と同じである。1 つ目のコマンドで `stream_exp_depth4` を実行し、結果の JSON を `/tmp/nkiw-16b.jsonl` に書く。2 つ目のコマンドで、実測を下限の目安の両端と比べる。
 
 ```bash
-cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-16b && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-16b:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r stream_exp_depth4 2>/dev/null" | tee /tmp/nkiw-16b.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r stream_exp_depth4 2>/dev/null" | tee /tmp/nkiw-16b.jsonl
 ```
 
 ```bash

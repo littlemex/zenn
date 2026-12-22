@@ -51,7 +51,7 @@ attention のスコア $Q K^\top$ は、ヘッドの次元 $d$ で縮約する�
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。カーネルは動かさず、ソースコードだけを読む。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。カーネルは動かさず、ソースコードだけを読む。
 
 ```bash
 cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop

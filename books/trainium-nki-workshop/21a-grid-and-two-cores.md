@@ -47,7 +47,7 @@ LNC=2 では、grid を付けないカーネルは 2 つの program として、
 :::
 
 :::message
-**問い**: `matmul_tiled_2048x2048x2048` と `stream_256m` を、grid 1、grid 2、grid なしで実行できる。何を比べれば、2 個の物理コアに分けた効果を読めるだろうか。
+**問い**: `matmul_tiled_2048x2048x2048` と `stream_256m` は、grid 1、grid 2、grid なしの 3 通りで実行できる。何を比べれば、2 個の物理コアに分けた効果を読めるだろうか。
 :::
 
 :::details 答えの一例
@@ -55,23 +55,22 @@ LNC=2 では、grid を付けないカーネルは 2 つの program として、
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドは既定の grid 1 で実行する。grid 2 と grid なしは、`workshop.py` の `_cases()` で各ケースの `grid` を 2 または `None` にしたときの値で、同じコマンドをその設定で流せば得られる。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。`workshop.py` には、同じ計算を grid 1、grid 2、grid なしで実行するケースが、名前の末尾 `_grid1`、`_grid2`、`_griddefault` で登録してある。
 
 ```bash
-cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-ch21a && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-ch21a:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r matmul_tiled_2048x2048x2048 stream_256m 2>/dev/null" | tee /tmp/nkiw-ch21a-grid1.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_tiled_2048x2048x2048_grid1 matmul_tiled_2048x2048x2048_grid2 matmul_tiled_2048x2048x2048_griddefault stream_256m_grid1 stream_256m_grid2 stream_256m_griddefault 2>/dev/null" | tee /tmp/nkiw-ch21a.jsonl
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-files = {"1": "/tmp/nkiw-ch21a-grid1.jsonl", "2": "/tmp/nkiw-ch21a-grid2.jsonl", "none": "/tmp/nkiw-ch21a-gridnone.jsonl"}
 rows = []
-for grid, path in files.items():
-    for line in open(path):
-        if not line.startswith("{"):
-            continue
-        r = json.loads(line)
-        rows.append((r["case"], grid, r["correct"], r["device_us_mean"]))
+for line in open("/tmp/nkiw-ch21a.jsonl"):
+    if not line.startswith("{"):
+        continue
+    r = json.loads(line)
+    case, grid = r["case"].rsplit("_grid", 1)
+    rows.append((case, "none" if grid == "default" else grid, r["correct"], r["device_us_mean"]))
 base = {c: t for c, g, _, t in rows if g == "1"}
 order = {"1": 0, "2": 1, "none": 2}
 rows.sort(key=lambda r: (r[0], order[r[1]]))

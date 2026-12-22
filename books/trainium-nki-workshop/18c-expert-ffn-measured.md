@@ -42,10 +42,10 @@ $T = 1$ のケースから達成帯域を出し、$T = 128$ との時間の差�
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドは 第 50 章 と同じ 4 つのケースを実行し、結果の JSON を `/tmp/nkiw-18c.jsonl` に書く。2 つ目のコマンドで、達成帯域と $T$ による差、活性化どうしの比を計算する。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドは 第 50 章 と同じ 4 つのケースを実行し、結果の JSON を `/tmp/nkiw-18c.jsonl` に書く。2 つ目のコマンドで、達成帯域と $T$ による差、活性化どうしの比を計算する。
 
 ```bash
-cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-18c && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-18c:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r expert_relu2_t1 expert_relu2_t128 expert_swiglu_t1 expert_swiglu_t128 2>/dev/null" | tee /tmp/nkiw-18c.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r expert_relu2_t1 expert_relu2_t128 expert_swiglu_t1 expert_swiglu_t128 2>/dev/null" | tee /tmp/nkiw-18c.jsonl
 ```
 
 ```bash

@@ -49,7 +49,7 @@ $T$ は実行時間、$F$ は演算の回数、$P$ は演算器の性能の上�
 
 # 手元で再現する
 
-この本のカーネルと測定は、すべて[付録で準備したリポジトリ](https://github.com/littlemex/awsome-aws-neuron/tree/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop)にある。付録の章の準備が終わった trn2.48xlarge の上で、`run.sh` を実行すると、全部のケースのコンパイル、NumPy との答え合わせ、時間の測定、複数の論理コアの同時実行、集団通信の測定を一度に実行できる。最後に、NumPy と一致したケース数とケースごとの時間が表で出る。1 つのケースだけを試すときは、各章のワークショップで使った `workshop.py run` のコマンドがそのまま使える。
+この本のカーネルと測定は、すべて[付録で準備したリポジトリ](https://github.com/littlemex/awsome-aws-neuron/tree/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop)にある。付録で作った作業用の Pod の上では、各章のワークショップの `kubectl exec` のコマンドで、どのケースもそのまま流せる。ケースの名前は `workshop.py` に並んでいる。
 
 # ワークショップ: 転送の上限と演算の上限に、同じだけ近づけたかを確かめる
 
@@ -66,10 +66,10 @@ $T$ は実行時間、$F$ は演算の回数、$P$ は演算器の性能の上�
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
 
 ```bash
-cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-23a && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-23a:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r stream_b512_q1 stream_b8192_q1 2>/dev/null" | tee /tmp/nkiw-23a.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r stream_b512_q1 stream_b8192_q1 2>/dev/null" | tee /tmp/nkiw-23a.jsonl
 ```
 
 ```bash

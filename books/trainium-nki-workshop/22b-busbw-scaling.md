@@ -11,7 +11,7 @@ title: "大きなメッセージの bus bandwidth は rank の数と集団通信
 # ワークショップ: 大きなメッセージの実効帯域を rank の数で比べる
 
 :::message
-このワークショップは trn2.48xlarge が要る。付録の最初の `export INSTANCE_TYPE=trn2.48xlarge` で作ったクラスタで流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
+このワークショップは trn2.48xlarge が要る。付録の「trn2.48xlarge を使う章の前に」の手順で、作業用の Pod を trn2.48xlarge のノードに立て直してから流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
 :::
 
 :::message alert
@@ -23,31 +23,36 @@ title: "大きなメッセージの bus bandwidth は rank の数と集団通信
 :::
 
 :::details 答えの一例
-同じ `collectives.sh` をもう一度流し、出力された JSON の `summary` から 8 MiB、128 MiB、512 MiB の 3 つの大きさだけを取り出して、集団通信の種類と rank の数ごとに並べる。測る前の予想は、rank の数が増えるほど、1 つの rank が受け持つ塊は小さくなるが、同時に使えるチップ間の経路は増えるので、実効帯域がどちらに動くかは集団通信の種類によって違う、というものである。
+同じ `collectives.sh` をもう一度流し、出力された JSON の `results` から 8 MiB、128 MiB、512 MiB の 3 つの大きさだけを取り出して、集団通信の種類と rank の数ごとに並べる。測る前の予想は、rank の数が増えるほど、1 つの rank が受け持つ塊は小さくなるが、同時に使えるチップ間の経路は増えるので、実効帯域がどちらに動くかは集団通信の種類によって違う、というものである。
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。nccom-test は rank の数だけ論理コアを使うので、ほかのジョブと同時に流さないでほしい。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。nccom-test は rank の数だけ論理コアを使うので、ほかのジョブと同時に流さないでほしい。
 
 ```bash
-cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-ch22b && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-ch22b:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0-63 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && RESULT_DIR=/r OPS='all_reduce all_gather reduce_scatter all_to_all' RANKS='4 8 16 32 64' bash /w/collectives.sh"
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0-63; cd /w/micro-benchmarks/nki-workshop && RESULT_DIR=/r/collectives OPS='all_reduce all_gather reduce_scatter alltoall' RANKS='4 8 16 32 64' bash collectives.sh"
+mkdir -p /tmp/nkiw-ch22b
+kubectl exec nkiw-bench -- tar -C /r/collectives -cf - . | tar -C /tmp/nkiw-ch22b -xf -
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
 import glob
+import os
 SIZES = {"8MiB": 8 * 2 ** 20, "128MiB": 128 * 2 ** 20, "512MiB": 512 * 2 ** 20}
 rows = {}
 for path in sorted(glob.glob("/tmp/nkiw-ch22b/*.json")):
     d = json.load(open(path))
-    op, r = d["op"], d["ranks"]
+    op, r = os.path.basename(path)[:-5].rsplit("_r", 1)
+    r = int(r)
+    entries = [e for e in d["results"] if "size(B)" in e]
     vals = {}
     for label, b in SIZES.items():
-        entry = next((e for e in d["summary"] if e["bytes"] == b), None)
-        vals[label] = entry["busbw_gbps"] if entry else None
+        entry = next((e for e in entries if e["size(B)"] == b), None)
+        vals[label] = entry["busbw(GB/s)"] if entry else None
     rows[(op, r)] = vals
-order = {"all_reduce": 0, "all_gather": 1, "reduce_scatter": 2, "all_to_all": 3}
+order = {"all_reduce": 0, "all_gather": 1, "reduce_scatter": 2, "alltoall": 3}
 keys = sorted(rows.keys(), key=lambda k: (order[k[0]], k[1]))
 print(f"{'op':16} {'rank':>5} {'8MiB':>6} {'128MiB':>7} {'512MiB':>7}")
 for op, r in keys:
@@ -76,11 +81,11 @@ reduce_scatter       8     85      94      95
 reduce_scatter      16     93     184     189
 reduce_scatter      32     68     184     195
 reduce_scatter      64     92     252     271
-all_to_all           4     86      86      88
-all_to_all           8     37      42      40
-all_to_all          16     26      24      24
-all_to_all          32     25      23      23
-all_to_all          64     22      21      21
+alltoall             4     86      86      88
+alltoall             8     37      42      40
+alltoall            16     26      24      24
+alltoall            32     25      23      23
+alltoall            64     22      21      21
 ```
 
 :::message

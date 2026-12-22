@@ -25,10 +25,10 @@ title: "2 つの演算器を重ねて動かす"
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドで `both` のケースを実行し、結果の JSON を `/tmp/nkiw-two-engines-overlap.jsonl` に書く。2 つ目のコマンドで、第 29 章 で確かめた TensorE と ScalarE それぞれの仕事の予想を使って 2 つの見積もりを計算し、実測と並べて表にする。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで `both` のケースを実行し、結果の JSON を `/tmp/nkiw-two-engines-overlap.jsonl` に書く。2 つ目のコマンドで、第 29 章 で確かめた TensorE と ScalarE それぞれの仕事の予想を使って 2 つの見積もりを計算し、実測と並べて表にする。
 
 ```bash
-cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-two-engines-overlap && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-two-engines-overlap:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r two_engines_both 2>/dev/null" | tee /tmp/nkiw-two-engines-overlap.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r two_engines_both 2>/dev/null" | tee /tmp/nkiw-two-engines-overlap.jsonl
 ```
 
 ```bash

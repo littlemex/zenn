@@ -50,12 +50,11 @@ LNC の設定は、環境変数 `NEURON_LOGICAL_NC_CONFIG` で変えられる。
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。カーネルは動かさないので、ほかの人がコアを使っていても流せる。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。カーネルは動かさないので、ほかの人がコアを使っていても流せる。
 
 ```bash
-export PATH=/opt/aws/neuron/bin:$PATH
-NEURON_LOGICAL_NC_CONFIG=2 neuron-ls -j 2>/dev/null > /tmp/nkiw-03a-lnc2.json
-NEURON_LOGICAL_NC_CONFIG=1 neuron-ls -j 2>/dev/null > /tmp/nkiw-03a-lnc1.json
+kubectl exec nkiw-bench -- bash -c "NEURON_LOGICAL_NC_CONFIG=2 neuron-ls -j 2>/dev/null" > /tmp/nkiw-03a-lnc2.json
+kubectl exec nkiw-bench -- bash -c "NEURON_LOGICAL_NC_CONFIG=1 neuron-ls -j 2>/dev/null" > /tmp/nkiw-03a-lnc1.json
 ```
 
 ```bash

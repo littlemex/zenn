@@ -29,21 +29,26 @@ TensorE と DMA のどちらが律速しているかを決めるには、仕事�
 :::
 
 :::details テストコマンド
-この章のケースは workshop.py の個別のケース名ではなく、同じリポジトリの nki-roofline の記録の仕組みで作られているので、第 32 章 で見た run.sh をそのまま使う。付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドで全部のケースを記録し、結果を `~/awsome-aws-neuron-results/nki-roofline-result.json` に書く。2 つ目のコマンドで、その JSON から `full`、`noload`、`thin` の行を抜き出し、2 つの上限と並べて表にする。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドは、同じリポジトリの nki-roofline の `bench.py` で Expert の 3 つのケースをビルドし、neuron-explorer の `capture` で記録して、`view` で要約の JSON の `s.json` を作る。3 つのケースは、重みを読まない `expert_relu2_i4096_tb128_noload`、薄く読む `expert_relu2_i4096_tb128_thin`、全部読む `expert_relu2_i4096_tb128` で、表ではそれぞれ `noload`、`thin`、`full` と呼ぶ。続く 2 行で、3 つの `s.json` を手元の `/tmp/nkiw-ch13/` に取り出す。最後のコマンドで、その JSON から `full`、`noload`、`thin` の行を抜き出し、2 つの上限と並べて表にする。
 
 ```bash
-git clone https://github.com/littlemex/awsome-aws-neuron.git ~/awsome-aws-neuron 2>/dev/null; cd ~/awsome-aws-neuron && git checkout 341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5 && micro-benchmarks/nki-roofline/run.sh
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0 NEURON_LOGICAL_NC_CONFIG=2; mkdir -p /r/roofline; for n in expert_relu2_i4096_tb128_noload expert_relu2_i4096_tb128_thin expert_relu2_i4096_tb128; do python3 /w/micro-benchmarks/nki-roofline/bench.py build /r/roofline \$n > /r/roofline/\$n.build.log 2>&1 && cd /r/roofline/\$n && neuron-explorer capture -n kernel.neff -s p.ntff > capture.log 2>&1 && neuron-explorer view -n kernel.neff -s p.ntff --output-format summary-json 2> view.log > s.json && echo \"[OK] \$n\"; done" 2>/dev/null
+mkdir -p /tmp/nkiw-ch13
+kubectl exec nkiw-bench -- tar -C /r/roofline -cf - expert_relu2_i4096_tb128_noload/s.json expert_relu2_i4096_tb128_thin/s.json expert_relu2_i4096_tb128/s.json 2>/dev/null | tar -C /tmp/nkiw-ch13 -xf -
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-import os
 TE_BOUND = 262144 / 2.4e9 * 1e6
 DMA_BOUND = 64 * 2**20 / 725e9 * 1e6
 print(f"TensorE_bound[us] = {TE_BOUND:.1f}, DMA_bound[us] = {DMA_BOUND:.1f}")
 print(f"{'case':8} {'measured[us]':>12} {'TensorE[%]':>10} {'DMA[%]':>7} {'measured/TE_bound':>18} {'measured/DMA_bound':>19}")
-d = json.load(open(os.path.expanduser("~/awsome-aws-neuron-results/nki-roofline-result.json")))
+CASES = {"noload": "expert_relu2_i4096_tb128_noload", "thin": "expert_relu2_i4096_tb128_thin", "full": "expert_relu2_i4096_tb128"}
+d = {}
+for label, case in CASES.items():
+    s = json.load(open(f"/tmp/nkiw-ch13/{case}/s.json"))
+    d[label] = next(v for k, v in s.items() if k.startswith("device_profile"))
 for case in ("noload", "thin", "full"):
     r = d[case]
     t = r["total_exec_time"] * 1e6

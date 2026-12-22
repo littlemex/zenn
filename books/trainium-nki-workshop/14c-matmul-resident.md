@@ -49,12 +49,11 @@ title: "読み直しをなくす matmul_resident"
 
 :::details テストコマンド
 ```bash
-git clone https://github.com/littlemex/awsome-aws-neuron.git
-cd awsome-aws-neuron && git checkout 341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5 && cd micro-benchmarks/nki-workshop
-mkdir -p /tmp/nkiw-resident && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-resident:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r matmul_resident_2048x2048x2048 2>/dev/null" | tee /tmp/nkiw-resident.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_resident_2048x2048x2048 2>/dev/null" | tee /tmp/nkiw-resident.jsonl
 ```
 
-```python
+```bash
+python3 - <<'EOF'
 import json
 
 STARTUP_US = 16.0
@@ -78,6 +77,7 @@ for name, c in cases.items():
     bound = max(TE_BOUND, dma_bound)
     boundby = "TensorE" if TE_BOUND >= dma_bound else "DMA"
     print(f"{name:<32}{'True':>8}{c['transfer_mib']:>14.1f}{TE_BOUND:>13.1f}{dma_bound:>14.1f}{bound:>10.1f}{boundby:>9}{c['measured_us']:>13.1f}{c['measured_us']/bound:>11.2f}")
+EOF
 ```
 :::
 

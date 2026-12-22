@@ -26,15 +26,7 @@ title: "プロファイラの 2 つの階層と割合だけでは分からない
 
 `capture` は NEFF を 1 回実行し、命令ごとの記録を NTFF という形式のファイル `p.ntff` に書く。`view` は、同じ NEFF と NTFF から 2 種類の出力を作る。`--output-format summary-json` は実行全体の要約を 1 つの JSON にし、`--output-format json` は命令と DMA の 1 つずつの記録を JSON にする。命令ごとの JSON は大きいので、[bench.py の extract](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-roofline/bench.py#L96-L126) が、エンジンごと、DMA のキューごとの忙しい区間だけを抜き出して `compact.json` に残す。
 
-手元で記録を取るには、nki-roofline の run.sh を 1 回流す。
-
-```bash
-git clone https://github.com/littlemex/awsome-aws-neuron.git
-cd awsome-aws-neuron
-micro-benchmarks/nki-roofline/run.sh
-```
-
-終わると、ケースごとの忙しい区間が `/tmp/nki-roofline-$USER/run1/<ケース名>/compact.json` に、要約の数字の中央値が `~/awsome-aws-neuron-results/nki-roofline-result.json` に入る。要約の JSON には多くの項目があるが、bench.py はこのうちの 7 つを `compact.json` に残す。
+run.sh は trn2 のホストの上で直接流す作りで、Docker を使うので、作業用の Pod の中では使わない。この章のワークショップでは、同じ `capture` と `view` を Pod の中で直接呼ぶ。要約の JSON には多くの項目があるが、bench.py はこのうちの 7 つを `compact.json` に残す。
 
 | 項目 | 意味 |
 |---|---|
@@ -63,17 +55,22 @@ nki-roofline の Expert のケースを 1 回記録し、要約の TensorE と D
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドで全部のケースを記録し、結果を `~/awsome-aws-neuron-results/nki-roofline-result.json` に書く。2 つ目のコマンドで、その JSON から `full` という名前の Expert のケースの行だけを抜き出して表にする。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドは、同じリポジトリの nki-roofline の `bench.py` で Expert の 3 つのケースをビルドし、neuron-explorer の `capture` で記録して、`view` で要約の JSON の `s.json` を作る。3 つのケースは、重みを読まない `expert_relu2_i4096_tb128_noload`、薄く読む `expert_relu2_i4096_tb128_thin`、全部読む `expert_relu2_i4096_tb128` で、表ではそれぞれ `noload`、`thin`、`full` と呼ぶ。続く 2 行で、3 つの `s.json` を手元の `/tmp/nkiw-ch13/` に取り出す。最後のコマンドで、その JSON から `full` の行だけを抜き出して表にする。
 
 ```bash
-git clone https://github.com/littlemex/awsome-aws-neuron.git ~/awsome-aws-neuron 2>/dev/null; cd ~/awsome-aws-neuron && git checkout 341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5 && micro-benchmarks/nki-roofline/run.sh
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0 NEURON_LOGICAL_NC_CONFIG=2; mkdir -p /r/roofline; for n in expert_relu2_i4096_tb128_noload expert_relu2_i4096_tb128_thin expert_relu2_i4096_tb128; do python3 /w/micro-benchmarks/nki-roofline/bench.py build /r/roofline \$n > /r/roofline/\$n.build.log 2>&1 && cd /r/roofline/\$n && neuron-explorer capture -n kernel.neff -s p.ntff > capture.log 2>&1 && neuron-explorer view -n kernel.neff -s p.ntff --output-format summary-json 2> view.log > s.json && echo \"[OK] \$n\"; done" 2>/dev/null
+mkdir -p /tmp/nkiw-ch13
+kubectl exec nkiw-bench -- tar -C /r/roofline -cf - expert_relu2_i4096_tb128_noload/s.json expert_relu2_i4096_tb128_thin/s.json expert_relu2_i4096_tb128/s.json 2>/dev/null | tar -C /tmp/nkiw-ch13 -xf -
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
-import os
-d = json.load(open(os.path.expanduser("~/awsome-aws-neuron-results/nki-roofline-result.json")))
+CASES = {"noload": "expert_relu2_i4096_tb128_noload", "thin": "expert_relu2_i4096_tb128_thin", "full": "expert_relu2_i4096_tb128"}
+d = {}
+for label, case in CASES.items():
+    s = json.load(open(f"/tmp/nkiw-ch13/{case}/s.json"))
+    d[label] = next(v for k, v in s.items() if k.startswith("device_profile"))
 r = d["full"]
 t = r["total_exec_time"] * 1e6
 te_pct = r["tensor_engine_active_time_percent"] * 100

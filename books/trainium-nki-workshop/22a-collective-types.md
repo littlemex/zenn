@@ -35,7 +35,7 @@ trn2.48xlarge の 16 チップは、NeuronLink-v3 で [4 × 4 の 2 次元のト
 | all_gather | 各 rank が持つ別々の部分を、全員に集める | 全 rank の部分を並べた全体 |
 | all_to_all | 各 rank が自分のデータを $r$ 個に分け、$j$ 番目を rank $j$ に送る | 全 rank から 1 個ずつ受け取った部分 |
 
-all_reduce は複数の rank に分けて計算した行列積の部分和をテンソル並列で足し合わせるときに、all_gather は分けて持っていた重みを全員が全体で持つときに使う。all_to_all は、各 rank が送る相手ごとに違うデータを持つ場面で使い、第 49 章 の MoE が代表である。
+all_reduce は複数の rank に分けて計算した行列積の部分和をテンソル並列で足し合わせるときに、all_gather は分けて持っていた重みを全員が全体で持つときに使う。all_to_all は、各 rank が送る相手ごとに違うデータを持つ場面で使い、第 49 章 の MoE が代表である。nccom-test とこの先の表では、all_to_all を `alltoall` という名前で呼ぶ。
 
 # ring all_reduce は reduce_scatter と all_gather の 2 周
 
@@ -61,7 +61,7 @@ $$
 # ワークショップ: collectives.sh で小さなメッセージのレイテンシーを読む
 
 :::message
-このワークショップは trn2.48xlarge が要る。付録の最初の `export INSTANCE_TYPE=trn2.48xlarge` で作ったクラスタで流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
+このワークショップは trn2.48xlarge が要る。付録の「trn2.48xlarge を使う章の前に」の手順で、作業用の Pod を trn2.48xlarge のノードに立て直してから流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
 :::
 
 :::message alert
@@ -73,29 +73,34 @@ $$
 :::
 
 :::details 答えの一例
-各 JSON の `summary` から、busbw が報告された大きさの中でいちばん小さいものを選び、その `avg_time_usec` を読む。運ぶバイト数がごくわずかなので、この時間はほぼ固定のレイテンシーそのものになるはずである。all_reduce は ring なら rank の数に比例して増えるはずだが、all_gather や all_to_all は rank が増えるほど送受信する相手が増えるので、それより大きく増えると予想できる。
+各 JSON の `results` から、測定できた大きさの中でいちばん小さいものを選び、その `time:avg(us)` を読む。集団通信の種類と rank の数は、JSON のファイル名から読む。運ぶバイト数がごくわずかなので、この時間はほぼ固定のレイテンシーそのものになるはずである。all_reduce は ring なら rank の数に比例して増えるはずだが、all_gather や all_to_all は rank が増えるほど送受信する相手が増えるので、それより大きく増えると予想できる。
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。nccom-test は rank の数だけ論理コアを使い、64 rank では全部を使うので、ほかのジョブと同時に流さないでほしい。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。nccom-test は rank の数だけ論理コアを使い、64 rank では全部を使うので、ほかのジョブと同時に流さないでほしい。
 
 ```bash
-cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-ch22a && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-ch22a:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0-63 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && RESULT_DIR=/r OPS='all_reduce all_gather reduce_scatter all_to_all' RANKS='4 8 16 32 64' bash /w/collectives.sh"
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0-63; cd /w/micro-benchmarks/nki-workshop && RESULT_DIR=/r/collectives OPS='all_reduce all_gather reduce_scatter alltoall' RANKS='4 8 16 32 64' bash collectives.sh"
+mkdir -p /tmp/nkiw-ch22a
+kubectl exec nkiw-bench -- tar -C /r/collectives -cf - . | tar -C /tmp/nkiw-ch22a -xf -
 ```
 
 ```bash
 python3 - <<'EOF'
 import json
 import glob
+import os
 rows = []
 for path in sorted(glob.glob("/tmp/nkiw-ch22a/*.json")):
     d = json.load(open(path))
-    entries = [e for e in d["summary"] if e["busbw_gbps"] is not None]
+    op, r = os.path.basename(path)[:-5].rsplit("_r", 1)
+    r = int(r)
+    entries = [e for e in d["results"] if "size(B)" in e]
     if not entries:
         continue
-    smallest = min(entries, key=lambda e: e["bytes"])
-    rows.append((d["op"], d["ranks"], smallest["bytes"], smallest["avg_time_usec"]))
-order = {"all_reduce": 0, "all_gather": 1, "all_to_all": 2}
+    smallest = min(entries, key=lambda e: e["size(B)"])
+    rows.append((op, r, smallest["size(B)"], smallest["time:avg(us)"]))
+order = {"all_reduce": 0, "all_gather": 1, "alltoall": 2}
 rows = [r for r in rows if r[0] in order]
 rows.sort(key=lambda r: (order[r[0]], r[1]))
 print(f"{'op':14} {'rank':>5} {'min_bytes':>10} {'time[us]':>9}")
@@ -119,11 +124,11 @@ all_gather        8         32       7.2
 all_gather       16         32      10.9
 all_gather       32         32      14.1
 all_gather       64         32      20.6
-all_to_all        4         32       5.8
-all_to_all        8         32       7.2
-all_to_all       16         32      13.3
-all_to_all       32         32      18.8
-all_to_all       64         32      30.9
+alltoall          4         32       5.8
+alltoall          8         32       7.2
+alltoall         16         32      13.3
+alltoall         32         32      18.8
+alltoall         64         32      30.9
 ```
 
 :::message

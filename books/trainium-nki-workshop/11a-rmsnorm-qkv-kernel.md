@@ -104,7 +104,7 @@ RMSNorm は $[T, H]$、行列積は $[H, T]$ と行と列が逆の積み方を�
 :::
 
 :::details テストコマンド
-付録の準備が終わった trn2.48xlarge で、カーネルは動かさずソースコードだけを読む。
+付録で手元に取得したリポジトリで、カーネルは動かさずソースコードだけを読む。
 
 ```bash
 cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop

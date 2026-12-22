@@ -51,14 +51,14 @@ title: "attention の 1 ステップをエンジンごとに見積もる"
 :::
 
 :::details 答えの一例
-TensorE は 512 列の行列積 1 回の時間を測った `matmul_rate` を使い、時間が列の数に比例すると仮定して 1536 列に引き伸ばす。ScalarE は 512 列の指数関数を測った `act_seq_exp` をそのまま使う。DMA はキーと同じ 128 KiB の命令を測った `stream_p128_c256_contiguous` を 1 回分、バリューと同じ 32 KiB の命令を測った `stream_p128_c64_contiguous` を 4 回分として足す。3 つを合わせた見積もりと、`attention_s512`、`attention_s2048` の 1 ステップあたりの実測を比べれば、比が 1 に近いかどうかが分かる。
+TensorE は 512 列の行列積 1 回の時間を測った `matmul_rate_bf16` を使い、時間が列の数に比例すると仮定して 1536 列に引き伸ばす。ScalarE は 512 列の指数関数を測った `act_seq_exp` をそのまま使う。DMA はキーと同じ 128 KiB の命令を測った `stream_p128_c256_contiguous` を 1 回分、バリューと同じ 32 KiB の命令を測った `stream_p128_c64_contiguous` を 4 回分として足す。3 つを合わせた見積もりと、`attention_s512`、`attention_s2048` の 1 ステップあたりの実測を比べれば、比が 1 に近いかどうかが分かる。
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。1 つ目のコマンドで 6 つのケースを実行し、結果の JSON を `/tmp/nkiw-17d.jsonl` に書く。2 つ目のコマンドで、エンジンごとの見積もりと 1 ステップの実測を比べる。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 6 つのケースを実行し、結果の JSON を `/tmp/nkiw-17d.jsonl` に書く。2 つ目のコマンドで、エンジンごとの見積もりと 1 ステップの実測を比べる。
 
 ```bash
-cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-17d && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-17d:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r matmul_rate act_seq_exp stream_p128_c256_contiguous stream_p128_c64_contiguous attention_s512 attention_s2048 2>/dev/null" | tee /tmp/nkiw-17d.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_rate_bf16 act_seq_exp stream_p128_c256_contiguous stream_p128_c64_contiguous attention_s512 attention_s2048 2>/dev/null" | tee /tmp/nkiw-17d.jsonl
 ```
 
 ```bash
@@ -72,7 +72,7 @@ for line in open("/tmp/nkiw-17d.jsonl"):
     r = json.loads(line)
     rows[r["case"]] = r
 
-per_matmul512 = (rows["matmul_rate"]["device_us_mean"] - startup) / rows["matmul_rate"]["iterations"]
+per_matmul512 = (rows["matmul_rate_bf16"]["device_us_mean"] - startup) / rows["matmul_rate_bf16"]["iterations"]
 per_exp = (rows["act_seq_exp"]["device_us_mean"] - startup) / rows["act_seq_exp"]["iterations"]
 per_dma_key = (rows["stream_p128_c256_contiguous"]["device_us_mean"] - startup) / rows["stream_p128_c256_contiguous"]["iterations"]
 per_dma_value = (rows["stream_p128_c64_contiguous"]["device_us_mean"] - startup) / rows["stream_p128_c64_contiguous"]["iterations"]

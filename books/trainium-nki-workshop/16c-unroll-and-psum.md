@@ -33,7 +33,7 @@ title: "置き場が重ねてよい理由"
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。カーネルは動かさず、ソースコードを読む grep と、添字の剰余を計算する Python だけを使う。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。カーネルは動かさず、ソースコードを読む grep と、添字の剰余を計算する Python だけを使う。
 
 ```bash
 cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop

@@ -4,7 +4,7 @@ title: "最初のカーネルを書く"
 
 # はじめに
 
-最初に書くカーネルは、できるだけ小さいものがよい。配列を 1 枚そのまま写すだけのカーネルなら、仕事はほとんど無いが、コンパイルから実行までの道筋を丸ごと一度に試せる。この章では、配列を 1 枚写す `tile_copy` と、2 枚の配列を足す `add` という 2 つの小さな NKI のカーネルを書き、コンパイルして trn2.48xlarge の上で実行し、NumPy の答えと一致することを確かめる。
+最初に書くカーネルは、できるだけ小さいものがよい。配列を 1 枚そのまま写すだけのカーネルなら、仕事はほとんど無いが、コンパイルから実行までの道筋を丸ごと一度に試せる。この章では、配列を 1 枚写す `tile_copy` と、2 枚の配列を足す `add` という 2 つの小さな NKI のカーネルを書き、コンパイルして Trainium の上で実行し、NumPy の答えと一致することを確かめる。
 
 NKI のカーネルは Python の関数として書く。この本のカーネルでは、配列の引数は HBM に置かれた入力で、戻り値は HBM に置かれた出力の配列である。関数の中では、SBUF や PSUM に配列を作り、DMA でデータを運び、TensorE や VectorE などの演算器に命令を出す。それぞれの役割は 第 3 章 で見たとおりである。
 
@@ -79,10 +79,10 @@ NKI の関数は、そのままでは Python の関数にすぎない。デバ�
 :::
 
 :::details テストコマンド
-付録の章の準備が終わった trn2.48xlarge の上で、そのまま貼って流す。
+付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
 
 ```bash
-cd ~/awsome-aws-neuron/micro-benchmarks/nki-workshop && mkdir -p /tmp/nkiw-ch06a && docker run --rm $(for d in /dev/neuron*; do echo --device=$d; done) -v "$PWD:/w:ro" -v /tmp/nkiw-ch06a:/r -v /opt/aws/neuron/lib:/opt/aws/neuron/lib:ro -e LD_LIBRARY_PATH=/opt/aws/neuron/lib -e NEURON_RT_VISIBLE_CORES=0 --entrypoint bash public.ecr.aws/neuron/pytorch-inference-vllm-neuronx@sha256:b9a9015b75a0fe6a2e46cce4c355f032979f507054ba33716e10b945d971e49b -c "pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80 && python3 /w/workshop.py run /r copy_f512 add_f512 2>/dev/null" | tee /tmp/nkiw-ch06a.jsonl
+kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 add_f512 2>/dev/null" | tee /tmp/nkiw-ch06a.jsonl
 ```
 
 ```bash
