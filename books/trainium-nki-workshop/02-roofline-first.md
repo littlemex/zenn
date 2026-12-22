@@ -111,7 +111,7 @@ matmul_resident_2048x2048x2048          True    33.6   512    217.5      82.4   
 :::details 答えと解説
 ［ア］は 4.8、［イ］は転送の項 $B/BW$、［ウ］は演算の項 $F/P$、［エ］は約 2.2、［オ］は 1.39、［カ］は 1.14 である。
 
-![同じ行列積で B を変えたときの実測。matmul_tiled は演算強度 108 で上限 44 TFLOPS に対して実測 28 TFLOPS、matmul_resident は演算強度 512 で上限 79 TFLOPS に対して実測 69 TFLOPS。白抜きの印が上限、塗りの印が実測](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/roof-workshop-ja.png)
+![同じ行列積で B を変えたときの実測。matmul_tiled は演算強度 108 で上限 44 TFLOPS に対して実測 32 TFLOPS、matmul_resident は演算強度 512 で上限 79 TFLOPS に対して実測 69 TFLOPS。白抜きの印が上限、塗りの印が実測](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/roof-workshop-ja.png)
 *図 2-4: 同じ行列積で B を変えたときの実測*
 
 $B$ は 159.4 MB から 33.6 MB になり、$159.4 \div 33.6 \approx 4.8$ である。`matmul_tiled` では $B/BW$ の 391.6 µs が $F/P$ の 217.5 µs より大きいので、下限は転送で決まる。`matmul_resident` では $B/BW$ が 82.4 µs まで下がり、$F/P$ の 217.5 µs の方が大きくなる。図 2-4 で、白抜きの印が分かれ目の左の斜めの線から、右の水平な線へ移ったのがこの入れ替わりである。

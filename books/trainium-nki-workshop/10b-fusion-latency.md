@@ -105,7 +105,7 @@ round trip bound[us] = 1.29, measured diff[us] = 6.73, explained by bytes = 0.19
 
 往復させる場合に増える命令は、PSUM からの写し、HBM への書き込み、HBM からの読み込みの 3 つで、この 3 つと最後の relu は依存の鎖でつながる。第 13 章 で測った DMA 1 回の固定の時間は、hwdge で約 0.9 µs、swdge で約 0.8 µs である。`dma_copy` は `dge_mode` を指定しておらず、どちらの方式かはここでは確かめていないので、大きい方の 0.9 µs で見積もる。2 回分の固定の時間 1.8 µs にバイト数の下限 1.3 µs を足しても約 3.1 µs にしかならない。残りの約 3.6 µs には、VectorE の写し、命令どうしの待ち、256 KiB では帯域が 407 GB/s に届かない分が含まれ、この測定では分けられない。
 
-![融合と HBM 往復の時間の実測の棒グラフ。mm_relu は融合が 114.8 µs、往復が 121.7 µs。rmsnorm_qkv はトークン 1 個で 41.3 µs と 44.5 µs、トークン 128 個で 42.0 µs と 57.1 µs](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/fusion-measured-ja.png)
+![融合と HBM 往復の時間の実測の棒グラフ。mm_relu は融合が 101.5 µs、往復が 108.2 µs。rmsnorm_qkv はトークン 1 個で 37.0 µs と 41.6 µs、トークン 128 個で 39.2 µs と 54.1 µs](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/fusion-measured-ja.png)
 *図 25-2: 融合と HBM 往復の時間の実測*
 
 図 25-2 には、第 27 章 と 第 28 章 で測るカーネルの結果も並べた。同じ `rmsnorm_qkv` でも、トークンを 1 個から 128 個に増やすと、融合で縮む時間は 3.2 µs から 15.1 µs に広がる。`mm_relu` とは計算の中身も往復の仕方も違うので、カーネルどうしの差をそのまま比べることはできない。ここでは、融合で縮む時間が、どのカーネルにも使える定数ではないことだけを読み取ればよい。

@@ -43,7 +43,7 @@ $m$ は前のステップまでの最大値、$m'$ は新しい最大値、$p$ �
 
 工夫が 3 つ見える。割り算を最後まで遅らせ 1 回だけ逆数を掛けること、4 つの演算を ScalarE の 1 命令にまとめ VectorE の負担を増やさないこと、転置する `p` を bf16 にして SBUF に写す量を半分にすることである。
 
-![models.attention の 1 ステップの命令を依存の順に縦に並べた図。TensorE の QK から VectorE の最大値、ScalarE の exp、TensorE の transpose と pv、VectorE の出力の更新までが 1 本につながる](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/flash-chain-ja.png)
+![models.attention の 1 ステップの命令を依存の順に縦に並べた図。TensorE の QK から VectorE の最大値、ScalarE の exp、TensorE の transpose と pv、VectorE の出力の更新までが 1 本につながり、キーとバリューを読む DMA は鎖の外から矢印で合流する](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/flash-chain-ja.png)
 *図 48-1: models.attention の 1 ステップ、命令を依存の順に並べる*
 
 図のとおり、1 ステップの主な計算は前の命令を使う長い鎖で、鎖の上は重ねられず時間はほぼ足し算になる。2 回目の transpose は 1 回目のコピーを使わないので TensorE と VectorE は同時に動けるし、キーとバリューを読む DMA も計算を待たないので鎖の外で重なる余地がある。`m` の更新は出力の更新の後に置かれ、次のステップの最大値の計算はその後になる。
