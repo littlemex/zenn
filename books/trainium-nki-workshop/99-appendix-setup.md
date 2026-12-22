@@ -178,7 +178,7 @@ spec:
             cidr: 0.0.0.0/0
             except: ["169.254.169.254/32"]
 EOF
-kubectl exec nkiw-bench -- bash -c "curl -s -m 5 -o /dev/null -w 'imds %{http_code}\n' -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60'"
+kubectl exec nkiw-bench -- bash -c "curl -s -m 5 -o /dev/null -w 'imds %{http_code}\n' -X PUT http://169.254.169.254/latest/api/token -H 'X-aws-ec2-metadata-token-ttl-seconds: 60'; true"
 ```
 
 最後の行が `imds 000` なら、塞げている。`imds 200` なら、まだ届いている。

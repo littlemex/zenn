@@ -110,25 +110,25 @@ EOF
 ```
 :::
 
-コマンドの結果の一例を示す。`min_bytes` が busbw の報告された大きさの中で最小のもの、`time` がそのときの `avg_time_usec` である。rank の数で割り切れない大きさを nccom-test が捨てているので、`min_bytes` は rank の数によって違いうる。
+コマンドの結果の一例を示す。`min_bytes` が測定できた大きさの中で最小のもの、`time` がそのときの `time:avg(us)` である。rank の数で割り切れない大きさを nccom-test が捨てているので、`min_bytes` は rank の数によって違いうる。
 
 ```text
-op             rank  min_bytes  time[us]
-all_reduce        4         32       7.5
-all_reduce        8         32       7.6
-all_reduce       16         32       8.2
-all_reduce       32         32       9.2
-all_reduce       64         32       9.8
-all_gather        4         32       5.8
-all_gather        8         32       7.2
-all_gather       16         32      10.9
-all_gather       32         32      14.1
-all_gather       64         32      20.6
-alltoall          4         32       5.8
-alltoall          8         32       7.2
-alltoall         16         32      13.3
-alltoall         32         32      18.8
-alltoall         64         32      30.9
+op              rank  min_bytes  time[us]
+all_reduce         4          8       7.4
+all_reduce         8          8       7.5
+all_reduce        16          8       8.2
+all_reduce        32          8       9.2
+all_reduce        64          8       9.8
+all_gather         4          8       5.8
+all_gather         8         32       7.2
+all_gather        16         32      11.4
+all_gather        32        128      14.9
+all_gather        64        128      21.7
+alltoall           4          8       5.7
+alltoall           8         32       7.2
+alltoall          16         32      13.3
+alltoall          32        128      19.2
+alltoall          64        128      33.8
 ```
 
 :::message
@@ -138,7 +138,7 @@ alltoall         64         32      30.9
 :::
 
 :::details 答えと解説
-［ア］は all_to_all、［イ］は 5.3、［ウ］は 1.3、［エ］は 126、［オ］は小さい、である。
+［ア］は alltoall、［イ］は 5.9、［ウ］は 1.3、［エ］は 126、［オ］は小さい、である。
 
 運ぶバイト数がごくわずかなので、この時間はほぼ固定のレイテンシーそのものである。decode で 1 トークンずつ進むときのように、1 回の集団通信がごく小さなメッセージしか運ばない場面では帯域は効かず、このレイテンシーを集団通信を呼ぶ回数の分だけ払うことになる。カーネルの起動の約 16 µs と同じ桁なので、層ごとに何回の集団通信を呼ぶかがそのまま時間に効く。
 
