@@ -10,7 +10,7 @@ published: false
 
 大規模言語モデルの推論を Amazon EKS のようなクラスタでスケールさせると、新しいレプリカを起動するたびに同じ下準備を最初からやり直すことになります。モデルの重みをストレージから読み込み、推論エンジンが使える形に並べ直し、GPU 上で実際に計算するプログラムであるカーネルをコンパイルしてから、ようやくリクエストに答え始めます。この下準備には数分かかることが珍しくなく、その間は複数枚の GPU をもう1セット確保していても遊ばせたままになります。
 
-2026年12月、AWS は NVIDIA と共同で、この下準備を縮める仕組み NVIDIA ModelExpress を Amazon EKS 上で検証した結果を公開しました。元の記事は[Scaling LLM inference faster on Amazon EKS with NVIDIA ModelExpress and EFA](https://aws.amazon.com/jp/blogs/containers/scaling-llm-inference-faster-on-amazon-eks-with-nvidia-modelexpress-and-efa/)です。元記事が使ったのは vLLM という推論エンジンと、p6-b300.48xlarge というインスタンスでした。この記事では、ModelExpress の仕組みをその元記事に沿って紹介したうえで、元記事には書かれていない内容を2つ足します。1つは、ModelExpress のソースコードを直接読んで確かめた、重みとキャッシュが具体的にどう動くかという実装の中身です。もう1つは、実際に手を動かして分かったことです。動かしたのは、元記事とは別の推論エンジンである SGLang と、元記事とは別の大きな MoE モデルの組み合わせで、クラスタには元記事より一世代前のインスタンスである p6-b200 を複数台使いました。元記事の計測に使われた ModelExpress はバージョン0.8.0で、今回確かめたのは新しいバージョン0.9.0です。
+2026年12月、AWS は NVIDIA と共同で、この下準備を縮める仕組み NVIDIA ModelExpress を Amazon EKS 上で検証した結果を公開しました。元の記事は[Scaling LLM inference faster on Amazon EKS with NVIDIA ModelExpress and EFA](https://aws.amazon.com/jp/blogs/containers/scaling-llm-inference-faster-on-amazon-eks-with-nvidia-modelexpress-and-efa/)です。元記事が使ったのは vLLM という推論エンジンと、p6-b300.48xlarge というインスタンスでした。この記事では、ModelExpress の仕組みをその元記事に沿って紹介したうえで、元記事には書かれていない内容を2つ足します。1つは、重みとキャッシュが具体的にどう動くかという実装の中身です。もう1つは、実際に手を動かして分かったことです。動かしたのは、元記事とは別の推論エンジンである SGLang と、元記事とは別の大きな MoE モデルの組み合わせで、クラスタには元記事より一世代前のインスタンスである p6-b200 を複数台使いました。元記事の計測に使われた ModelExpress はバージョン0.8.0で、今回確かめたのは新しいバージョン0.9.0です。
 
 # スケールすると起動のたびに同じ作業を繰り返す
 
