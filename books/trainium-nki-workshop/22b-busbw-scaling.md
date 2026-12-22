@@ -10,6 +10,10 @@ title: "大きなメッセージの bus bandwidth は rank の数と集団通信
 
 # ワークショップ: 大きなメッセージの実効帯域を rank の数で比べる
 
+:::message
+このワークショップは trn2.48xlarge が要る。付録の最初の `export INSTANCE_TYPE=trn2.48xlarge` で作ったクラスタで流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
+:::
+
 :::message alert
 **目標**: 大きなメッセージを運ぶときの実効帯域が、一定の値ではなく、rank の数と集団通信の種類の組み合わせで大きく動くことを実機で確かめる。
 :::

@@ -60,6 +60,10 @@ $$
 
 # ワークショップ: collectives.sh で小さなメッセージのレイテンシーを読む
 
+:::message
+このワークショップは trn2.48xlarge が要る。付録の最初の `export INSTANCE_TYPE=trn2.48xlarge` で作ったクラスタで流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
+:::
+
 :::message alert
 **目標**: 小さなメッセージの集団通信の時間が、rank の数に比例しては増えない固定のレイテンシーで決まることを実機で確かめる。
 :::

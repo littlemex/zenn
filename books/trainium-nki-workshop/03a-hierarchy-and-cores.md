@@ -79,6 +79,8 @@ EOF
 
 コマンドの結果の一例を示す。1 行目と 2 行目はインスタンス全体の合計で、`logical cores` は論理コアの数、`physical cores` は論理コアの数に LNC を掛けた物理コアの数である。表はチップごとの行で、紙面の都合で最初の 3 個だけを表示する。`core ids` はそのチップに属するコアの番号の範囲、`connected to` は直接つながっている相手のチップの番号である。
 
+結果の一例は trn2.48xlarge で取った。trn2.3xlarge では `chips` が 1、`logical cores` が LNC=2 で 4、LNC=1 で 8 になり、表は 1 行だけになる。どちらの型でも、LNC を変えると論理コアの数だけが変わり物理コアの数は変わらない、という読み方は同じである。
+
 ```text
 instance = trn2.48xlarge, LNC = 2
 chips = 16, logical cores = 64, physical cores = 128, HBM total = 1536 GiB
