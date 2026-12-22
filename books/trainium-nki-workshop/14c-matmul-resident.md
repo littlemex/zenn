@@ -4,13 +4,19 @@ title: "読み直しをなくす matmul_resident"
 
 # はじめに
 
-調味料を棚から何度も取りに行く代わりに、使う分をまとめて手元に置けば、棚までの往復は 1 回で済む。第 35 章 で測った `matmul_tiled` は、まさにこの往復を繰り返していた。この章では、同じ行列積を、重みの行列 `b` を最初に 1 回だけ SBUF へ運んで置いたままにする書き方に変え、転送量と実測がどこまで下がるかを確かめる。
+料理のたびに棚まで調味料を取りに行くと、調理より往復に時間がかかることがある。使う分を最初に調理台へ並べておけば往復は 1 回で済む。ただし調理台の広さには限りがあり、往復を無くしても調理そのものの時間は残る。
 
-# 転送量の差はタイルを読む順番から来る
+第 35 章 で測った `matmul_tiled` は、重みの行列 `b` を HBM という棚から何度も取りに行っていた。この章では `b` を最初に 1 回だけ SBUF という調理台へ運び置く `matmul_resident` を測る。往復を無くすと時間がどこまで縮み、その先は何が時間を決めるのかを、式で予想してから実機で確かめる。
 
-`matmul_tiled` が運ぶ 152 MiB のうち、答えに必要な最小の量との差の 120 MiB は、`b` の同じ小片を読み直している分だった。読み直しの回数は、ループの順番の選び方で変わる。`at` の帯を SBUF に置いたまま使い回す今の順番では、`b` を行ブロックの数の $M / 128 = 16$ 回読む。どちらの軸を使い回すかは、読み直しで増える転送量と、SBUF にどれだけ置けるかの両方で決まる。
+# SBUF にどれだけ置けるか
 
-読み直しを無くすと実行時間がどこまで縮むかを、`b` の全体を最初に 1 回だけ SBUF に読み込むカーネル `matmul_resident` で測る。
+`b` を置いたままにできるのは SBUF に収まる間だけである。`b` が partition あたりに使う量は $K \times N \times 2 / 128$ バイトで出せる。$K = N = 2048$ なら 64 KiB で `at` の帯の 4 KiB を足しても partition あたり 224 KiB の SBUF に収まるが、$K = N = 4096$ なら `b` だけで 256 KiB になり収まらない。収まらないときは `b` を列の方向に分け置ける分だけを順に運ぶが、その場合は `at` を分けた数だけ読み直す。SBUF は出力のタイルや 第 41 章 の予備のタイルとも分け合うので、224 KiB の全部を `b` に使えるわけではない。
+
+# 読み直しは、置いておく量と順番で決まる
+
+`matmul_tiled` が運ぶ 152 MiB のうち、最小の量との差の 120 MiB は `b` の同じ小片の読み直し分だった。読み直しの回数はループの順番で変わる。`at` の帯を置いたまま使い回す今の順番では `b` を $M / 128 = 16$ 回読む。順番を入れ替え `b` の 512 列分の帯を置いたまま使い回すと、今度は `at` を $N / 512 = 4$ 回読み、転送量は `at` 32 MiB、`b` 8 MiB、出力 16 MiB の計 56 MiB になる。順番を変えるだけでも大きく減るが読み直しは残る。`b` の全体を SBUF に置けば、どちらの入力も 1 回読むだけで済む代わりに SBUF を多く使う。
+
+読み直しを無くすと時間がどこまで縮むかを、`b` の全体を最初に 1 回だけ SBUF に読み込む `matmul_resident` で測る。`P` は partition の数の 128、`at` は $A$ を転置した $K \times M$ の形、`q` は DMA の命令を出すキューの選び方で、運ぶのはどちらも DMA エンジンである。
 
 ```python
     q = (nisa.engine.sync, nisa.engine.scalar)
@@ -29,14 +35,14 @@ title: "読み直しをなくす matmul_resident"
                 nisa.nc_matmul(dst=ps, stationary=s[:, k, :], moving=bs[:, k, ni * 512:(ni + 1) * 512], accumulate=k > 0)
 ```
 
-[matmul_resident](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/extras.py#L85-L98) の前半である。$K$、$M$、$N$ を取り出す最初の 2 行と、後半の PSUM から SBUF へのコピーと書き戻しは `matmul_tiled` と同じなので省いた。2 行目から 4 行目で、`b` の全体を `[128, K/128, N]` の形で SBUF に読み込む。$K$ の 128 行ずつが 1 回の DMA で、1 命令で $128 \times 2048 \times 2$ バイト、つまり 512 KiB を運ぶ。`engine=q[k % 2]` で、2 つのキューに交互に出す。2048 の bf16 なら `b` は 8 MiB で、partition あたり 64 KiB を使い、partition あたり 224 KiB の SBUF に収まる。行列積の moving は、HBM から読んだ小片ではなく SBUF に置いた `bs` の一部である。
+[matmul_resident](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/extras.py#L85-L98) の前半である。$K$、$M$、$N$ を取り出す行と、後半の PSUM から SBUF へのコピーと書き戻しは `matmul_tiled` と同じなので省いた。2〜4 行目で `b` の全体を `[128, K/128, N]` の形で SBUF に読み込む。$K$ の 128 行ずつが 1 回の DMA で 512 KiB を運び、`engine=q[k % 2]` で 2 つのキューに交互に出す。`b` は 8 MiB で partition あたり 64 KiB を使う。行列積の moving は HBM から読んだ小片ではなく SBUF の `bs` の一部である。
 
-`matmul_resident` の転送量は `at` が 8 MiB、`b` が 8 MiB、出力が 16 MiB で合わせて 32 MiB になり、答えに必要な最小の量そのものである。407 GB/s で読むと約 82 µs、固定の 16 µs を足すと約 98 µs になる。行列積の回数は `matmul_tiled` と同じ 1024 回なので、TensorE の上限は $1024 \times 0.213 \approx 218$ µs に固定の 16 µs を足した約 234 µs のままである。したがって `matmul_resident` は TensorE の側が律速するはずである。
+`matmul_resident` の転送量は `at` 8 MiB、`b` 8 MiB、出力 16 MiB の計 32 MiB で、答えに必要な最小の量そのものである。407 GB/s で運ぶと約 82 µs、固定費 14.4 µs を足すと約 97 µs になる。これが DMA の下限である。行列積の回数は `matmul_tiled` と同じ 1024 回なので、TensorE の下限は約 218 µs に固定費を足した約 233 µs のままである。転送と演算は重ねて進められるので全体の下限は長い方になり、ここでは TensorE の方が長いので TensorE が律速すると予想できる。
 
 # ワークショップ: matmul_resident を測る
 
 :::message alert
-**目標**: 読み直しを無くして転送量を答えに必要な最小の量まで減らすと、律速する部品が DMA から TensorE に移り、実測がその新しい下限の近くまで下がるという、この章の主張を確かめる。
+**目標**: 読み直しを無くすと、計算で出した下限を決める部品が DMA から TensorE に移ることを示し、`matmul_resident` の実測がその新しい下限に近いことを確かめる。
 :::
 
 :::message
@@ -44,11 +50,13 @@ title: "読み直しをなくす matmul_resident"
 :::
 
 :::details 答えの一例
-一例として、両方のケースについて、転送量から出した DMA の上限と、行列積の回数から出した TensorE の上限を計算し、どちらが長いかを見る。そのうえで、実測が自分のケースの長い方の上限にどれだけ近いかを比べる。もう 1 つの確かめ方として、`matmul_resident` が運ぶバイト数を転送量の記録から直接数え、答えに必要な最小の量と一致するかを見てもよい。
+両方のケースについて、転送量から出した DMA の下限と、行列積の回数から出した TensorE の下限を計算し、どちらが長いかを見る。そのうえで、実測が自分のケースの長い方の下限にどれだけ近いかを比べる。もう 1 つの確かめ方として、カーネルのループの回数と 1 命令のバイト数を掛けて転送量を数え、32 MiB になるかを見てもよい。
 :::
 
 :::details テストコマンド
-```bash1 つ目のコマンドの次の行は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、引く固定費をこのファイルから読む。
+1 つ目のコマンドは `matmul_resident` を測る。2 つ目は、起動の固定費として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。表のスクリプトは、固定費をこのファイルから読む。
+
+```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_resident_2048x2048x2048 2>/dev/null" | tee /tmp/nkiw-resident.jsonl
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 2>/dev/null" > /tmp/nkiw-launch.jsonl
 ```
@@ -65,58 +73,56 @@ MATMUL_US = 512 / CLOCK_HZ * 1e6
 TE_BOUND = MATMULS * MATMUL_US + STARTUP_US
 
 cases = {
-    "matmul_tiled_2048x2048x2048": {"transfer_mib": 152.0, "measured_us": 616.3},
+    "matmul_tiled_2048x2048x2048": {"transfer_mib": 152.0, "measured_us": 543.0, "correct": True},
 }
 with open("/tmp/nkiw-resident.jsonl") as f:
     for line in f:
         row = json.loads(line)
-        cases[row["case"]] = {"transfer_mib": 32.0, "measured_us": row["device_us_mean"]}
+        cases[row["case"]] = {"transfer_mib": 32.0, "measured_us": row["device_us_mean"], "correct": row["correct"]}
 
 print(f"{'case':<32}{'correct':>8}{'transfer[MiB]':>14}{'TE_bound[us]':>13}{'DMA_bound[us]':>14}{'bound[us]':>10}{'boundby':>9}{'measured[us]':>13}{'meas/bound':>11}")
 for name, c in cases.items():
     dma_bound = c["transfer_mib"] * 2**20 / BW_BYTES_PER_US + STARTUP_US
     bound = max(TE_BOUND, dma_bound)
     boundby = "TensorE" if TE_BOUND >= dma_bound else "DMA"
-    print(f"{name:<32}{'True':>8}{c['transfer_mib']:>14.1f}{TE_BOUND:>13.1f}{dma_bound:>14.1f}{bound:>10.1f}{boundby:>9}{c['measured_us']:>13.1f}{c['measured_us']/bound:>11.2f}")
+    print(f"{name:<32}{str(c['correct']):>8}{c['transfer_mib']:>14.1f}{TE_BOUND:>13.1f}{dma_bound:>14.1f}{bound:>10.1f}{boundby:>9}{c['measured_us']:>13.1f}{c['measured_us']/bound:>11.2f}")
 EOF
 ```
 :::
 
-コマンドの結果の一例を示す。`transfer[MiB]` は HBM との間で運んだデータ量、`TE_bound`/`DMA_bound` は演算の回数と転送量からそれぞれ出した下限、`bound` はその長い方、`boundby` はどちらが決めているか、`measured/bound` は実測が下限の何倍かを示す。
+結果の一例を示す。`transfer[MiB]` はカーネルのループから数えた転送量で測定値ではない。`TE_bound`/`DMA_bound` は行列積の回数と転送量から出した時間の下限、`bound` はその長い方、`boundby` は長い方の部品、`meas/bound` は実測が下限の何倍かを示す。`matmul_tiled` の行は 第 35 章 の実測を書き込んである。
 
 ```text
 case                             correct transfer[MiB] TE_bound[us] DMA_bound[us] bound[us]  boundby measured[us] meas/bound
-matmul_tiled_2048x2048x2048         True         152.0        234.5        407.6     407.6      DMA        616.3       1.51
-matmul_resident_2048x2048x2048      True          32.0        234.5         98.4     234.5  TensorE        249.0       1.06
+matmul_tiled_2048x2048x2048         True         152.0        232.9        406.0     406.0      DMA        543.0       1.34
+matmul_resident_2048x2048x2048      True          32.0        232.9         96.9     232.9  TensorE        247.8       1.06
 ```
+
+この比較では転送量と同時に DMA の出し方も変えている。下限が 406 µs から 233 µs に縮んだのは転送量の効果だが、実測が縮んだ分には DMA の出し方の効果も混ざる。
 
 :::message
 **穴埋め問題**: 結果の表を読んで、空欄を埋めよう。
 
-`matmul_tiled` では［ア］の上限が長く、下限を決めている。`matmul_resident` では転送量が 152 MiB から 32 MiB に減ったことで、下限を決める側が［イ］に入れ替わり、下限そのものも約 408 µs から約［ウ］µs に縮んだ。実測は `matmul_tiled` では下限の約 1.51 倍だったのに対し、`matmul_resident` では約［エ］倍まで下限に近づいた。
+`matmul_tiled` では［ア］の下限の方が長く、全体の下限を決めている。`matmul_resident` では転送量が 152 MiB から 32 MiB に減り、全体の下限を決める側が［イ］に入れ替わった。全体の下限は約 406 µs から約［ウ］µs に縮み、実測はその約［エ］倍である。転送量は 4.75 分の 1 になったのに、実測は約［オ］分の 1 にしかならない。転送が短くなっても、［カ］の回数は変わらないからである。
 :::
 
 :::details 答えと解説
-［ア］は DMA、［イ］は TensorE、［ウ］は 98、［エ］は 1.06 である。
+［ア］は DMA、［イ］は TensorE、［ウ］は 233、［エ］は 1.06、［オ］は 2.2、［カ］は行列積である。
 
-`matmul_resident` は転送量を答えに必要な最小の量まで減らしたので、DMA の上限は TensorE の上限の約 234.5 µs より短い約 98.4 µs まで下がり、下限を決める側が DMA から TensorE に入れ替わった。実測の 249.0 µs は、その新しい下限との差が 6% ほどしかなく、`matmul_tiled` のときの 51% という差に比べてはるかに小さい。
+`matmul_resident` は転送量を最小の量まで減らしたので、DMA の下限は TensorE の約 233 µs より短い約 97 µs まで下がり、下限を決める側が DMA から TensorE に入れ替わった。実測の 247.8 µs は新しい下限との差が 6% ほどで、`matmul_tiled` のときの 34% という差より小さい。転送量が 4.75 分の 1 になったのに実測が約 2.2 分の 1 にしかならないのは、転送を減らしても行列積の回数は変わらず、演算にかかる時間が下限として残るためである。
 
-![matmul_tiled と matmul_resident の 2048³ を、TensorE の上限、DMA の上限、実測で並べたもの。TensorE の上限はどちらも約 234 µs で変わらず、DMA の上限と実測だけが転送量に応じて縮む](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/resident-vs-tiled-ja.png)
-*図 36-1: matmul_tiled と matmul_resident の上限と実測*
+![matmul_tiled と matmul_resident の 2048³ を、TensorE の下限、DMA の下限、実測で並べたもの。TensorE の下限はどちらも約 233 µs で変わらず、DMA の下限と実測だけが転送量に応じて縮む](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/resident-vs-tiled-ja.png)
+*図 36-1: matmul_tiled と matmul_resident の下限と実測*
 
-残る疑問は、`matmul_tiled` の実測 616 µs が、固定の 16 µs を含む DMA の上限 408 µs より約 208 µs 長い理由である。手がかりは DMA の出し方の違いにある。`matmul_tiled` は `b` を 1 命令 128 KiB、`at` を 1 命令 32 KiB で読み、`dge_mode` もキューも指定していないのに対し、`matmul_resident` は `b` を 512 KiB の命令にまとめ、2 つのキューに交互に出す。上限に使った約 407 GB/s は 1 命令で 1 MiB を運ぶ読み方の帯域なので、`matmul_tiled` の小さな命令では実際の帯域がそこまで届いていない可能性がある。ただし、命令の大きさ、`dge_mode`、キュー、DMA と行列積の重なり方のどれがどれだけ効いたかは、この比較からは分けられない。
+転送量を最小まで減らすと DMA の下限が TensorE の下限より短くなり律速する部品が入れ替わる。これは今回の大きさでの結果で、行列積が少なく転送量が多い形では、最小の転送量でも DMA が律速したままになる場合がある。
+
+残る疑問は、`matmul_tiled` の実測 543 µs が DMA の下限 406 µs より約 137 µs 長い理由である。`matmul_tiled` は `b` を 1 命令 128 KiB で読み、`dge_mode` もキューも指定しないが、`matmul_resident` は `b` を 512 KiB の命令にまとめ 2 つのキューに交互に出す。`at` はどちらも同じ 1 命令 32 KiB で、命令の大きさが違うのは `b` だけである。下限に使った約 407 GB/s が 1 命令 1 MiB のときの帯域だとすれば、小さな命令では実際の帯域がそこまで届いていない可能性があるが、この値自体は 第 13 章 の実測に基づく未確認の仮定である。命令の大きさ、`dge_mode`、キュー、重なり方のどれがどれだけ効いたかは、この比較からは分けられない。
 :::
 
 # 結果の考察
 
-この章の本質は、転送量を答えに必要な最小の量まで減らすと、律速する部品そのものが入れ替わり、実測がその新しい下限の近くまで縮むことである。ワークショップでは、同じ行列積を、入力の行列を 1 回だけ読んで使い回す書き方に変え、転送を運ぶ側の下限が演算にかかる下限より短くなり、律速する部品が転送から演算へ移ったことを確かめた。入れ替わりが起きたあとの実測は新しい下限のすぐ近くまで縮んだ。
+この章の本質は、いちばん遅い部品を速くすると、次に遅い部品が全体の時間を決めるようになることである。`matmul_tiled` では同じデータを何度も運ぶ転送が下限を決めていた。`matmul_resident` は `b` を SBUF に置いたままにして読み直しを無くし、下限を決める部品が転送から演算に移った。実測もその新しい下限の近くにある。
 
-律速する部品が入れ替わったということは、これ以上転送を減らしても実行時間はほとんど縮まらず、縮めるには演算そのものを減らすしかない段階に入ったことを意味する。どちらの部品が律速しているかを確かめずに転送を減らす工夫だけを積み重ねても、演算が律速する段階に入ったあとは効果が無い。転送量をどこまで減らせるかは、使い回すデータをどれだけ手元の記憶に置いておけるかにも左右される。次は、手元に置けるデータの量と、置き場所の使い方を見る。
+転送量を大きく減らしても時間は同じ割合では縮まない。転送が演算より短くなった後は演算の時間が残るからである。さらに転送を減らしても効果はほとんど無く、次に見るべきは演算の回数や演算が待たされている時間である。だから工夫を始める前に今どの部品が時間を決めているかを確かめる。
 
-# SBUF にどれだけ置けるか
-
-タイルを大きい形に取るとタイルの数は減るが、1 枚が SBUF を占める量は増える。1 枚の占有は $128 \times F \times$ 要素のバイト数で出せる。$F$ は free の方向の大きさで、bf16 で $F = 512$ なら 1 枚は 128 KiB、partition あたり 1 KiB である。partition あたり 224 KiB の SBUF には、この形のタイルが理屈の上では 224 枚載るが、実際には入力、出力、重みのタイルと、第 41 章 で扱う読み込みと計算を重ねるための予備のタイルで分け合うので、そこまでは使えない。大きな塊を SBUF に置けば読み直しは減るが、そのぶん SBUF を使う。
-
-複数の処理を続けて行うときは、タイルごとに処理を SBUF の上で続けて済ませ、中間の結果を HBM に降ろさずに次のタイルへ進める。第 24 章 で見た、演算を SBUF の上でつなぐ考え方が、タイルの単位でも同じように効く。代表的な例が FlashAttention で、系列の長さ $S$ に対する $S \times S$ のスコアの行列を丸ごと作らず、クエリのタイルを固定してキーと値のタイルを順に処理すれば、部分のスコアだけを PSUM と SBUF に作って使ったらすぐ捨てられる。この仕組みは 第 45 章 で扱う。
-
-次の章では、同じ入力を SBUF の上でどう並べるかという、レイアウトの選び方に進む。タイルの形と置き場が決まっても、その中でデータをどの軸に沿って並べるかで、同じ演算の時間が変わることを見る。第 37 章
+読み直しを無くせたのは `b` が SBUF に収まったからでもある。手元の記憶をどう使うかが転送量を決める。次の 第 37 章 では、SBUF のデータをどの軸に沿って並べるかで同じ演算の時間が変わることを見る。
