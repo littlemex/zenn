@@ -102,7 +102,7 @@ ModelExpress は NVIDIA Dynamo という推論基盤の一部として開発さ�
 </style>
 ```
 
-この4つのステップを支えているのが、送り手と受け手が同じ Key にたどり着くかどうかという仕組みです。ModelExpress サーバーは、受け取った送り手の識別情報を、決まった手順で短い文字列に変換する[ハッシュ化という処理にかけ](https://github.com/ai-dynamo/modelexpress/blob/212c721679c51461232911a36d75679080a4f540/modelexpress_server/src/p2p/source_identity.rs#L17)、その文字列の先頭16文字を Key としてメタデータを保存します。この識別情報には、モデル名や使っている推論エンジンに加えて、テンソル並列数・パイプライン並列数・エキスパート並列数・精度・リビジョンが含まれます。したがって、テンソル並列の構成が違う送り手と受け手は違う Key を計算することになり、サーバーに問い合わせても同じ Key の下に相手が見つかりません。互換性が無いと拒否されるのではなく、そもそも同じ場所に現れないという形で区別されています。
+この4つのステップを支えているのが、送り手と受け手が同じ Key にたどり着くかどうかという仕組みです。ModelExpress サーバーは、受け取った送り手の識別情報を[ハッシュ化し](https://github.com/ai-dynamo/modelexpress/blob/212c721679c51461232911a36d75679080a4f540/modelexpress_server/src/p2p/source_identity.rs#L17)、その文字列の先頭16文字を Key としてメタデータを保存します。この識別情報には、モデル名や使っている推論エンジンに加えて、テンソル並列数・パイプライン並列数・エキスパート並列数・精度・リビジョンが含まれます。したがって、テンソル並列の構成が違う送り手と受け手は違う Key を計算することになり、サーバーに問い合わせても同じ Key の下に相手が見つかりません。互換性が無いと拒否されるのではなく、そもそも同じ場所に現れないという形で区別されています。
 
 SGLang 側では、起動時に[--load-format remote_instance --remote-instance-weight-loader-backend modelexpress という指定をすると](https://github.com/sgl-project/sglang/blob/64f2f82a2c42563a978e045ecbc9240cc15bccb3/python/sglang/srt/model_loader/loader.py#L3309-L3321)、モデルの入れ物だけを先に作ったうえで、重みの読み込みを ModelExpress 側の[MxModelLoaderというクラスに委譲します](https://github.com/ai-dynamo/modelexpress/blob/212c721679c51461232911a36d75679080a4f540/modelexpress_client/python/modelexpress/engines/sglang/loader.py#L227-L292)。ここから先のステップは、SGLang に限らずどの推論エンジンでも同じ仕組みが使われます。
 
