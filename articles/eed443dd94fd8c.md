@@ -3,7 +3,7 @@ title: "NVIDIA ModelExpress で推論エンジン起動を速くする仕組み"
 emoji: "🚚"
 type: "tech"
 topics: ["llm", "kubernetes", "gpu", "sglang", "nvidia"]
-published: false
+published: true
 ---
 
 # はじめに
