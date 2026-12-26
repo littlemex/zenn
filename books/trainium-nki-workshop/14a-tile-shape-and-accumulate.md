@@ -53,7 +53,7 @@ def matmul_tiled(at, b):
     return out
 ```
 
-[matmul_tiled](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/shapes.py#L8-L32) から docstring を除いて引用。`at` は $A$ を転置した $[K, M]$、`b` は $[K, N]$ である。`G`/`p` は複数プログラムの数と番号で、1 コアでは `G = 1`、`p = 0` になる。外側のループは出力の行を 128 ずつ進め、$A^\top$ の帯を $K/128$ ブロックに分けて SBUF に読み込み、内側の全列タイルで stationary として使い回す。内側のループは出力の列を 512 ずつ進め、`b` の小片を `s` の $k$ 番目のブロックと掛け PSUM に足し込み、結果は VectorE で SBUF に写してから HBM に書き戻す。
+[matmul_tiled](https://github.com/littlemex/awsome-aws-neuron/blob/341e35ee1bcbd8616a3bb1cf897b54ebfcd98ae5/micro-benchmarks/nki-workshop/kernels/shapes.py#L8-L32) から docstring を除いて引用。`at` は $A$ を転置した $[K, M]$、`b` は $[K, N]$ である。`G`/`p` は複数プログラムの数と番号で、1 コアでは `G = 1`、`p = 0` になる。外側のループは出力の行を 128 ずつ進め、$A^\top$ の 128 列分を $K/128$ ブロックに分けて SBUF に読み込み、内側の全列タイルで stationary として使い回す。内側のループは出力の列を 512 ずつ進め、`b` の小片を `s` の $k$ 番目のブロックと掛け PSUM に足し込み、結果は VectorE で SBUF に写してから HBM に書き戻す。
 
 ![左は出力を 128 × 512 のタイルに分けた格子、右は K のブロックの stationary と moving の組を PSUM の同じバンクに積み上げる流れ](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/tiling-diagram-ja.png)
 *図 34-1: 出力のタイルと K ブロックの積み上げ*

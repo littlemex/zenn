@@ -119,7 +119,7 @@ sequential (matmul then ReLU, data dependency)
 ![互いの結果を使わない 2 つの演算を 2 つの部品で動かした実測。TensorE だけは 72.8 µs、ScalarE だけは 100.4 µs、1 つのカーネルで両方を動かしても 100.3 µs で、長い方とほぼ同じになる](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/two-ops-ja.png)
 *図 10-1: 2 つの演算を 2 つの部品で動かした実測*
 
-`two_engines_both` は長い方の `act` の 100.4 µs とほぼ同じ 100.3 µs だった。図 10-1 で両方の帯の長さが単独の帯のうち長い方とほぼ重なるのがこの結果で、TensorE と ScalarE が同時に動き、短い方の仕事が長い方の時間に収まったからである。一方 `mm_relu` は依存のある組み合わせで、HBM の往復を挟むと 108.1 µs、融合にすると 101.3 µs に縮む。縮んだ 6.8 µs は往復をなくした効果だが、DMA の命令を出す費用や待ち時間も含まれ、内訳は分けられない。
+`two_engines_both` は長い方の `act` の 100.4 µs とほぼ同じ 100.3 µs だった。図 10-1 で両方を動かした時間が、単独で動かした時間のうち長い方とほぼ重なるのがこの結果で、TensorE と ScalarE が同時に動き、短い方の仕事が長い方の時間に収まったからである。一方 `mm_relu` は依存のある組み合わせで、HBM の往復を挟むと 108.1 µs、融合にすると 101.3 µs に縮む。縮んだ 6.8 µs は往復をなくした効果だが、DMA の命令を出す費用や待ち時間も含まれ、内訳は分けられない。
 :::
 
 # 結果の考察

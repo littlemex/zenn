@@ -6,7 +6,7 @@ title: "付録 B: はまりどころ"
 
 この付録は、NKI のカーネルを書いて動かすときと、PyTorch から FP8 を使おうとするときに、実機で実際に踏んだ失敗を集めたものである。エラーの文面から原因を読み違えやすいものと、コマンドが成功したように見えて結果が得られないものがある。1 つずつ、何をしたら何が起きたか、本当の原因は何か、どう直すかの順に書く。
 
-確かめた環境は、trn2.3xlarge の 1 台で動かした、Neuron SDK 2.34.0 のコンテナのイメージ `public.ecr.aws/neuron/torch-neuronx:2.14.3.1-neuronx-py314-sdk2.34.0-ubuntu26.04` である。パッケージの版は `nki` 0.8.0、`neuronx-cc` 2.29、`torch-neuronx` 2.14.3.1、`torchao-neuron` 0.18.0、`neuron-explorer` 2.34.0 である。版が変わると、ここに書いた振る舞いも変わりうる。
+確かめた環境は、trn2.3xlarge の 1 台で動かした、Neuron SDK 2.34.0 のコンテナのイメージ `public.ecr.aws/neuron/torch-neuronx:2.14.3.1-neuronx-py314-sdk2.34.0-ubuntu26.04` である。パッケージのバージョンは `nki` 0.8.0、`neuronx-cc` 2.29、`torch-neuronx` 2.14.3.1、`torchao-neuron` 0.18.0、`neuron-explorer` 2.34.0 である。バージョンが変わると、ここに書いた振る舞いも変わりうる。
 
 # NKI を import する
 
@@ -114,7 +114,7 @@ ERROR   NRT:nrt_allocate_neuron_cores   Logical Neuron Core(s) not available - R
 
 # 命令の表のファイル名
 
-`neuron-explorer view --ingest-only` で取り込んだ後、ドキュメントにある `Instruction.parquet` を開こうとすると、ファイルが見つからない。この版の `neuron-explorer` は、一部の表を `Instruction_0.parquet` のように番号の付いたファイル名で書き出し、`Flow` の表は `Flow_0.parquet` から `Flow_8.parquet` までの 9 つに分かれていた。`Summary.parquet` や `Metadata.parquet` は番号の無い 1 つのファイルだった。ファイル名を決め打ちせず、`Instruction*.parquet` に一致するファイルをすべて読んでつなげる。次のコードの `profile_dir` は、取り込んだプロファイルのディレクトリである。
+`neuron-explorer view --ingest-only` で取り込んだ後、ドキュメントにある `Instruction.parquet` を開こうとすると、ファイルが見つからない。このバージョンの `neuron-explorer` は、一部の表を `Instruction_0.parquet` のように番号の付いたファイル名で書き出し、`Flow` の表は `Flow_0.parquet` から `Flow_8.parquet` までの 9 つに分かれていた。`Summary.parquet` や `Metadata.parquet` は番号の無い 1 つのファイルだった。ファイル名を決め打ちせず、`Instruction*.parquet` に一致するファイルをすべて読んでつなげる。次のコードの `profile_dir` は、取り込んだプロファイルのディレクトリである。
 
 ```python
 import glob

@@ -89,10 +89,10 @@ $$
 
 である。並べて流しても各演算器の仕事の時間が単独のときと変わらないとすれば、TensorE の仕事 58.2 µs のほぼすべてが、ScalarE の仕事と同じ時間帯に進んだことになる。［オ］は $84.5 - 54.6 = 29.9$ で求まる。［カ］では、起動の時間を表の $98.9 - 84.5 = 14.4$ から読み取り、2 倍になった TensorE の時間 109.2 を足す。
 
-![2 つの演算器が重なる様子のモデル図。mm は TensorE が 256 回の行列積で忙しく、act は ScalarE が 256 回の relu で忙しい。both では 2 つの帯が同じ時刻に重なり、時間は長い方の act とほぼ同じ 100.4 µs](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/two-engines-timeline-ja.png)
+![2 つの演算器が重なる様子のモデル図。mm は TensorE が 256 回の行列積で忙しく、act は ScalarE が 256 回の relu で忙しい。both では 2 つの演算器の働く時間が同じ時刻に重なり、時間は長い方の act とほぼ同じ 100.4 µs](https://raw.githubusercontent.com/littlemex/figures/refs/heads/zenn/books/trainium-nki-workshop/zenn/books/trainium-nki-workshop/two-engines-timeline-ja.png)
 *図 30-1: 2 つの演算器が重なる様子*
 
-図の帯の長さは、起動の約 14.4 µs を除いた時間である。`both` の帯は約 86.0 µs で、これに起動を足すと実測の 100.4 µs になる。測ったのは全体の時間だけであり、帯の位置は、2 つの仕事が同時に始まると仮定して描いた。`both` の 100.4 µs と `act` の 100.3 µs の差は、測定のばらつきより小さく、この測定では区別できない。
+図の横棒の長さは、起動の約 14.4 µs を除いた時間である。`both` の横棒は約 86.0 µs で、これに起動を足すと実測の 100.4 µs になる。測ったのは全体の時間だけであり、横棒の位置は、2 つの仕事が同時に始まると仮定して描いた。`both` の 100.4 µs と `act` の 100.3 µs の差は、測定のばらつきより小さく、この測定では区別できない。
 
 2 つの予想は、作り方が違う。TensorE の 54.6 µs は、512 列を 1 クロックに 1 列ずつ処理すると置いて、クロックから計算した値である。ScalarE の 84.5 µs は、第 21 章 で測った relu 1 回あたり約 0.33 µs を 256 倍した値である。つまり、この章で新しく確かめたのは relu 1 回あたりの時間ではなく、2 つの仕事の時間を足すのか、長い方を取るのかという組み合わせ方である。
 :::
