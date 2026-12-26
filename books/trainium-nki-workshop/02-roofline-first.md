@@ -61,7 +61,7 @@ $F$ が同じで $B$ だけが違う 2 つのカーネルを用意し、それ�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 2 つのケースをコンテナの中で実行し、結果の JSON を `/tmp/nkiw-ch02.jsonl` に書く。2 つ目のコマンドで、その JSON から下限を計算し、実測と並べて表にする。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 2 つのケースをコンテナの中で実行し、結果の JSON を `/tmp/nkiw-ch02.jsonl` に書く。2 つ目のコマンドで、その JSON から下限を計算し、実測と並べて表にする。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_tiled_2048x2048x2048_grid1 matmul_resident_2048x2048x2048 2>/dev/null" | tee /tmp/nkiw-ch02.jsonl

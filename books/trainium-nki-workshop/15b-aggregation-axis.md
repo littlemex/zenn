@@ -60,7 +60,7 @@ def transpose(x):
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目の枠は 2 行ある。1 行目は `transpose_128x4096` を測り、2 行目は起動の固定費の目安として `copy_f512` を測る。2 つ目の枠は、この 2 つの結果を読み、実測から固定費と転送の下限を引いた残りを表にする。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目の枠は 2 行ある。1 行目は `transpose_128x4096` を測り、2 行目は起動の固定費の目安として `copy_f512` を測る。2 つ目の枠は、この 2 つの結果を読み、実測から固定費と転送の下限を引いた残りを表にする。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r transpose_128x4096 2>/dev/null" | tee /tmp/nkiw-15a.jsonl

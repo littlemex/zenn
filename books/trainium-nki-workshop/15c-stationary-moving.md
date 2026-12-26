@@ -63,7 +63,7 @@ LLM の decode のように、トークンが 1 つで重みの列が多い形�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目の枠は 2 行で、2 つのケースと起動の固定費の目安 `copy_f512` をそれぞれ JSON に書く。2 つ目の枠は、その 2 つを読み、モデルの予測と実測を並べる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目の枠は 2 行で、2 つのケースと起動の固定費の目安 `copy_f512` をそれぞれ JSON に書く。2 つ目の枠は、その 2 つを読み、モデルの予測と実測を並べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matvec_token_stationary matvec_weight_stationary 2>/dev/null" | tee /tmp/nkiw-15b.jsonl

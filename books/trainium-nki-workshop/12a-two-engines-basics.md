@@ -73,7 +73,7 @@ def two_engines(st, mv, a, reps=256, mode="both"):
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 行目は `mm` と `act` を測り `/tmp/nkiw-two-engines-basics.jsonl` に書き、2 行目は起動の固定費として `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書く。2 つ目のコマンドは、この 2 つの結果を読み、予想の値を計算して実測と並べる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 行目は `mm` と `act` を測り `/tmp/nkiw-two-engines-basics.jsonl` に書き、2 行目は起動の固定費として `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書く。2 つ目のコマンドは、この 2 つの結果を読み、予想の値を計算して実測と並べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r two_engines_mm two_engines_act 2>/dev/null" | tee /tmp/nkiw-two-engines-basics.jsonl

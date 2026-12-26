@@ -56,7 +56,7 @@ trn2.48xlarge では、チップどうしも線でつながっている。16 個
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。カーネルは動かさないので、ほかの人がコアを使っていても流せる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。カーネルは動かさないので、ほかの人がコアを使っていても流せる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "NEURON_LOGICAL_NC_CONFIG=2 neuron-ls -j 2>/dev/null" > /tmp/nkiw-03a-lnc2.json

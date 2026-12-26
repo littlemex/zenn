@@ -40,7 +40,7 @@ $L = 16$ µs、$c = 0.95$ µs、$BW = 414$ GB/s を入れる。どのケース�
 :::
 
 :::details テストコマンド
-第 14 章 と同じ 9 つのケースを使う。付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
+第 14 章 と同じ 9 つのケースを使う。付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r stream_b512_q1 stream_b512_q2 stream_b1024_q2 stream_b2048_q1 stream_b2048_q2 stream_b4096_q2 stream_b8192_q1 stream_b8192_q2 stream_b16384_q2 2>/dev/null" | tee /tmp/nkiw-ch07b.jsonl

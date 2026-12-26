@@ -70,7 +70,7 @@ def two_step(a, scratch, mode="fused"):
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 2 つのケースを実行し、結果の JSON を `/tmp/nkiw-10a.jsonl` に書く。2 つ目のコマンドで、バイト数から決まる下限と実測を並べる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 2 つのケースを実行し、結果の JSON を `/tmp/nkiw-10a.jsonl` に書く。2 つ目のコマンドで、バイト数から決まる下限と実測を並べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r two_step_fused two_step_hbm 2>/dev/null" | tee /tmp/nkiw-10a.jsonl

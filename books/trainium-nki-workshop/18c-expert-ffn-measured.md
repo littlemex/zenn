@@ -54,7 +54,7 @@ DMA を細かく刻んだことによる増分と、計算と入出力などを�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドは 第 50 章 と同じ 4 つのケースを実行し、結果の JSON を `/tmp/nkiw-18c.jsonl` に書く。2 つ目のコマンドで達成帯域とその割合を計算する。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドは 第 50 章 と同じ 4 つのケースを実行し、結果の JSON を `/tmp/nkiw-18c.jsonl` に書く。2 つ目のコマンドで達成帯域とその割合を計算する。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r expert_relu2_t1 expert_relu2_t128 expert_swiglu_t1 expert_swiglu_t128 2>/dev/null" | tee /tmp/nkiw-18c.jsonl

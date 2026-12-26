@@ -57,7 +57,7 @@ DMA が運ぶ量は、配列 5 つに 4 バイトを掛けた $5 \times R \times
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目の枠は 2 行で、3 つのケースと起動の固定費の目安 `copy_f512` をそれぞれ JSON に書く。2 つ目の枠は、その 2 つを読み、VectorE と DMA の見積もりと実測を並べる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目の枠は 2 行で、3 つのケースと起動の固定費の目安 `copy_f512` をそれぞれ JSON に書く。2 つ目の枠は、その 2 つを読み、VectorE と DMA の見積もりと実測を並べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r gate_1x8192 gate_128x64 gate_128x8192 2>/dev/null" | tee /tmp/nkiw-15c.jsonl

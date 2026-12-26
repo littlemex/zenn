@@ -46,7 +46,7 @@ TensorE の行列積は 32 回で moving の列は 384 本、第 17 章 で測�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドでトークン 1 個と 128 個の計 4 ケースを実行し JSON を `/tmp/nkiw-11c.jsonl` に書く。2 つ目は、トークン 1 個の差を出力から求め、固定の値を埋め込まずにバイト数の下限と足した見積もりを実測の差と比べる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドでトークン 1 個と 128 個の計 4 ケースを実行し JSON を `/tmp/nkiw-11c.jsonl` に書く。2 つ目は、トークン 1 個の差を出力から求め、固定の値を埋め込まずにバイト数の下限と足した見積もりを実測の差と比べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r rmsnorm_qkv_fused_t1 rmsnorm_qkv_hbm_t1 rmsnorm_qkv_fused_t128 rmsnorm_qkv_hbm_t128 2>/dev/null" | tee /tmp/nkiw-11c.jsonl

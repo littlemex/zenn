@@ -68,7 +68,7 @@ DMA の転送には 1 回ごとに固定の費用がかかる。転送内容を�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに貼って流す。2 行目は起動の固定費 `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書き、表のスクリプトがそこから読む。
+付録 A の準備が終わったクラスタに貼って流す。2 行目は起動の固定費 `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書き、表のスクリプトがそこから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r stream_p4_c2048 stream_p16_c2048 stream_p32_c2048 stream_p64_c2048 stream_p128_c2048 2>/dev/null" | tee /tmp/nkiw-03b.jsonl

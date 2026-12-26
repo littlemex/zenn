@@ -35,7 +35,7 @@ $$
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 4 つのケースをコンテナの中で実行し、結果の JSON を `/tmp/nkiw-09b.jsonl` に書く。2 つ目のコマンドで、比べる相手として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。3 つ目のスクリプトが、コピーのカーネルとの差から ScalarE に残る時間を、DMA の帯域の仮定を 3 通り変えて計算する。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 4 つのケースをコンテナの中で実行し、結果の JSON を `/tmp/nkiw-09b.jsonl` に書く。2 つ目のコマンドで、比べる相手として `copy_f512` を同じクラスタで測り、`/tmp/nkiw-launch.jsonl` に書く。3 つ目のスクリプトが、コピーのカーネルとの差から ScalarE に残る時間を、DMA の帯域の仮定を 3 通り変えて計算する。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r act_relu act_silu act_exp act_square 2>/dev/null" | tee /tmp/nkiw-09b.jsonl

@@ -69,7 +69,7 @@ $$
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。カーネルは動かさないので、ほかの人がコアを使っていても流せる。`NEURON_LOGICAL_NC_CONFIG=2` は、物理コア 2 個を 1 個の論理コアとして数える設定である。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。カーネルは動かさないので、ほかの人がコアを使っていても流せる。`NEURON_LOGICAL_NC_CONFIG=2` は、物理コア 2 個を 1 個の論理コアとして数える設定である。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "NEURON_LOGICAL_NC_CONFIG=2 neuron-ls -j 2>/dev/null" > /tmp/nkiw-22c-ls.json

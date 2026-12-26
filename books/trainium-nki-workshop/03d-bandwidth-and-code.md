@@ -82,7 +82,7 @@ $M = 128$、$N = 512$ のとき BF16 は 1 要素が 2 バイトなので、1 �
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに貼って流す。
+付録 A の準備が終わったクラスタに貼って流す。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r stream_256m_grid1 2>/dev/null" | tee /tmp/nkiw-03c.jsonl

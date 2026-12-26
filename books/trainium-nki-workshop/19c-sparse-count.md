@@ -48,7 +48,7 @@ $N_{skip}$ は読まずに済む塊の数、$t_{block}$ は 第 53 章 で測っ
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r count_nonzero_f512 count_nonzero_f2048 count_nonzero_f8192 live_blocks_2_contiguous live_blocks_8_contiguous 2>/dev/null" | tee /tmp/nkiw-19c.jsonl

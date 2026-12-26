@@ -77,7 +77,7 @@ DMA だけの 1 ブロックの時間は、1 MiB を 第 6 章 の実測の 407 
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて貼って流す。1 つ目の枠は 2 つのケースと起動の固定費の目安 `copy_f512` を JSON に書く。2 つ目の枠は、それを読み、1 ブロックあたりの時間を単純な合計と比べる。
+付録 A の準備が終わったクラスタに向けて貼って流す。1 つ目の枠は 2 つのケースと起動の固定費の目安 `copy_f512` を JSON に書く。2 つ目の枠は、それを読み、1 ブロックあたりの時間を単純な合計と比べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r stream_exp_depth1 stream_exp_depth2 2>/dev/null" | tee /tmp/nkiw-16a.jsonl

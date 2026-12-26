@@ -56,7 +56,7 @@ $T_1 / d$ が $T_{\text{DMA}}$ 以下になれば DMA は待たずに動き続�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。64 個の $[128, 2048]$ fp32 のブロック、合わせて 64 MiB は 第 41 章 と同じである。1 つ目のコマンドで `stream_exp_depth4` を実行し、結果の JSON を `/tmp/nkiw-16b.jsonl` に書く。2 つ目のコマンドで、実測を固定の時間と下限の目安の両方と比べる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。64 個の $[128, 2048]$ fp32 のブロック、合わせて 64 MiB は 第 41 章 と同じである。1 つ目のコマンドで `stream_exp_depth4` を実行し、結果の JSON を `/tmp/nkiw-16b.jsonl` に書く。2 つ目のコマンドで、実測を固定の時間と下限の目安の両方と比べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r stream_exp_depth4 2>/dev/null" | tee /tmp/nkiw-16b.jsonl

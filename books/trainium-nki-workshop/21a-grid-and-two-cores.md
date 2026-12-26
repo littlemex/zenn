@@ -64,7 +64,7 @@ $$
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。`workshop.py` には同じ計算を grid 1、grid 2、grid なしで実行するケースが、名前の末尾 `_grid1`、`_grid2`、`_griddefault` で登録してある。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。`workshop.py` には同じ計算を grid 1、grid 2、grid なしで実行するケースが、名前の末尾 `_grid1`、`_grid2`、`_griddefault` で登録してある。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_tiled_2048x2048x2048_grid1 matmul_tiled_2048x2048x2048_grid2 matmul_tiled_2048x2048x2048_griddefault stream_256m_grid1 stream_256m_grid2 stream_256m_griddefault 2>/dev/null" | tee /tmp/nkiw-ch21a.jsonl

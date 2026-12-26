@@ -35,7 +35,7 @@ $B$ を 1 回だけ読めば済むなら $M/128$ は 1 になる。$M = N = K = 
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて端末からそのまま貼って流す。1 つ目のコマンドで 2 つの大きさを実行し JSON を `/tmp/nkiw-tiled-scaling.jsonl` に書く。2 つ目は固定費の目安として `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書き、表のスクリプトはこの値を 2 つの最短時間のそれぞれに足す。
+付録 A の準備が終わったクラスタに向けて端末からそのまま貼って流す。1 つ目のコマンドで 2 つの大きさを実行し JSON を `/tmp/nkiw-tiled-scaling.jsonl` に書く。2 つ目は固定費の目安として `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書き、表のスクリプトはこの値を 2 つの最短時間のそれぞれに足す。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_tiled_1024x1024x1024 matmul_tiled_2048x2048x2048 2>/dev/null" | tee /tmp/nkiw-tiled-scaling.jsonl

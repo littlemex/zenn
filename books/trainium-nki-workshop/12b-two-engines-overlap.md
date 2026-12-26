@@ -35,7 +35,7 @@ $$
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目の枠には 2 行のコマンドがある。1 行目は `both` を測り、2 行目は起動の固定費として `copy_f512` を測る。2 つ目の枠のスクリプトは、この 2 つの結果を読み、第 29 章 で確かめた TensorE と ScalarE それぞれの仕事の予想を使って 2 つの見積もりを計算し、実測と並べて表にする。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目の枠には 2 行のコマンドがある。1 行目は `both` を測り、2 行目は起動の固定費として `copy_f512` を測る。2 つ目の枠のスクリプトは、この 2 つの結果を読み、第 29 章 で確かめた TensorE と ScalarE それぞれの仕事の予想を使って 2 つの見積もりを計算し、実測と並べて表にする。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r two_engines_both 2>/dev/null" | tee /tmp/nkiw-two-engines-overlap.jsonl

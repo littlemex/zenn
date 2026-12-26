@@ -67,7 +67,7 @@ $[8192, 512]$ の FP32 の表、1 行 2 KiB で $M$ を変えて測る。時間�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r live_blocks_2_contiguous live_blocks_2_indirect live_blocks_4_contiguous live_blocks_4_indirect live_blocks_8_contiguous live_blocks_8_indirect gather_rows_batched_m1 gather_rows_batched_m4 gather_rows_batched_m16 2>/dev/null" | tee /tmp/nkiw-19b.jsonl

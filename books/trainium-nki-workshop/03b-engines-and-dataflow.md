@@ -75,7 +75,7 @@ $$
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。2 つ目のコマンドは `copy_f512` で起動の費用を測って `/tmp/nkiw-launch.jsonl` に書き、表のスクリプトはそこから引く起動の費用を読む。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。2 つ目のコマンドは `copy_f512` で起動の費用を測って `/tmp/nkiw-launch.jsonl` に書き、表のスクリプトはそこから引く起動の費用を読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_rate_bf16 2>/dev/null" | tee /tmp/nkiw-03a.jsonl

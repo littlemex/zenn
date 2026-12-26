@@ -83,7 +83,7 @@ def matmul_tiled(at, b):
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて端末からそのまま貼って流す。2 つ目は固定費の目安として `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書き、スクリプトがこの値を 2 つの最短時間に足す。
+付録 A の準備が終わったクラスタに向けて端末からそのまま貼って流す。2 つ目は固定費の目安として `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書き、スクリプトがこの値を 2 つの最短時間に足す。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_tiled_128x512x1024 2>/dev/null" | tee /tmp/nkiw-tiled-small.jsonl

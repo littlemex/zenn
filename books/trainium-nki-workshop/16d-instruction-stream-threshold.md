@@ -48,7 +48,7 @@ $T(9472)$ に実測の約 2062 µs を入れ、`n` で割って 4096 回の値�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 6 つのケースを実行し、結果の JSON を `/tmp/nkiw-16c.jsonl` に書く。2 つ目のコマンドで、`reps` ごとの 1 回あたりの時間と、4096 回を基準にした比を計算する。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 6 つのケースを実行し、結果の JSON を `/tmp/nkiw-16c.jsonl` に書く。2 つ目のコマンドで、`reps` ごとの 1 回あたりの時間と、4096 回を基準にした比を計算する。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_rate_bf16_r4096 matmul_rate_bf16_r8192 matmul_rate_bf16_r9472 matmul_rate_bf16_r9536 matmul_rate_bf16_r12288 matmul_rate_bf16_r16384 2>/dev/null" | tee /tmp/nkiw-16c.jsonl

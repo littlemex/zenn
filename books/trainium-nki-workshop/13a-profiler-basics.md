@@ -60,7 +60,7 @@ Python の `time.perf_counter()` で実行の呼び出しを挟むと、測っ�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目は 2 つのケースを実行し結果を `/tmp/nkiw-fixed.jsonl` に書く。2 つ目はその JSON から 1 回あたりの時間とモデルの値を計算し並べる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目は 2 つのケースを実行し結果を `/tmp/nkiw-fixed.jsonl` に書く。2 つ目はその JSON から 1 回あたりの時間とモデルの値を計算し並べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r copy_f512 matmul_rate_bf16 2>/dev/null" | tee /tmp/nkiw-fixed.jsonl

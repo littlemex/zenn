@@ -44,7 +44,7 @@ SBUF の配列の最初の次元はパーティションの次元なので、`pa
 :::
 
 :::details テストコマンド
-パーティションの数を 4、16、32、64、128 に変えたケースと、1 パーティションあたりの列数を 512、256、64 に変えて続いた並びと離れた並びの両方で測ったケースをまとめて流す。読む量はどのケースも 16 MiB つまり 16,777,216 B である。付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
+パーティションの数を 4、16、32、64、128 に変えたケースと、1 パーティションあたりの列数を 512、256、64 に変えて続いた並びと離れた並びの両方で測ったケースをまとめて流す。読む量はどのケースも 16 MiB つまり 16,777,216 B である。付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r stream_p4_c2048 stream_p16_c2048 stream_p32_c2048 stream_p64_c2048 stream_p128_c2048 stream_p128_c512_contiguous stream_p128_c512_strided stream_p128_c256_contiguous stream_p128_c256_strided stream_p128_c64_contiguous stream_p128_c64_strided 2>/dev/null" | tee /tmp/nkiw-ch07c.jsonl

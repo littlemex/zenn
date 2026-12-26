@@ -71,7 +71,7 @@ TensorE だけ、ScalarE だけ、両方を動かした時間の 3 つを測る�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタへ、端末からそのまま貼って流す。次の行は起動の固定費として `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書き、表のスクリプトはそこから読む。
+付録 A の準備が終わったクラスタへ、端末からそのまま貼って流す。次の行は起動の固定費として `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書き、表のスクリプトはそこから読む。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r two_engines_mm two_engines_act two_engines_both mm_relu_fused mm_relu_hbm 2>/dev/null" | tee /tmp/nkiw-05c.jsonl

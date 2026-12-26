@@ -63,7 +63,7 @@ $m$ は前のステップまでの最大値、$m'$ は新しい最大値、$p$ �
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドは 6 つのケースを実行し JSON を `/tmp/nkiw-17d.jsonl` に書き、次の行で固定費として `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書く。2 つ目のコマンドで見積もりと実測を比べる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドは 6 つのケースを実行し JSON を `/tmp/nkiw-17d.jsonl` に書き、次の行で固定費として `copy_f512` を測り `/tmp/nkiw-launch.jsonl` に書く。2 つ目のコマンドで見積もりと実測を比べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_rate_bf16 act_seq_exp stream_p128_c256_contiguous stream_p128_c64_contiguous attention_s512 attention_s2048 2>/dev/null" | tee /tmp/nkiw-17d.jsonl

@@ -57,7 +57,7 @@ $S$ が小さければ第 3 項は消え、開始の費用とステップの数�
 # ワークショップ: collectives.sh で小さなメッセージのレイテンシーを読む
 
 :::message
-このワークショップは trn2.48xlarge が要る。付録の「trn2.48xlarge を使う章の前に」の手順で、作業用の Pod を trn2.48xlarge のノードに立て直してから流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
+このワークショップは trn2.48xlarge が要る。付録 A の「trn2.48xlarge を使う章の前に」の手順で、作業用の Pod を trn2.48xlarge のノードに立て直してから流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
 :::
 
 :::message alert
@@ -73,7 +73,7 @@ $S$ が小さければ第 3 項は消え、開始の費用とステップの数�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて端末からそのまま貼って流す。nccom-test は rank の数だけ論理コアを使い、64 rank では全部を使うので同時に流さないでほしい。
+付録 A の準備が終わったクラスタに向けて端末からそのまま貼って流す。nccom-test は rank の数だけ論理コアを使い、64 rank では全部を使うので同時に流さないでほしい。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0-63; cd /w/micro-benchmarks/nki-workshop && RESULT_DIR=/r/collectives OPS='all_reduce all_gather reduce_scatter alltoall' RANKS='4 8 16 32 64' bash collectives.sh"

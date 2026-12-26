@@ -1,5 +1,5 @@
 ---
-title: "付録: はまりどころ"
+title: "付録 B: はまりどころ"
 ---
 
 # はじめに
@@ -96,7 +96,7 @@ raise ImportError("WRONG PACKAGE. Please install the package from Neuron Reposit
 pip install -q --no-deps --extra-index-url https://pip.repos.neuron.amazonaws.com nrtpy==2.36.47+16ab5d80
 ```
 
-付録「ワークショップの環境を用意する」で Pod に `nrtpy` を入れているのは、このためである。
+付録 A「ワークショップの環境を用意する」で Pod に `nrtpy` を入れているのは、このためである。
 
 # neuron-explorer がコアを取れない
 

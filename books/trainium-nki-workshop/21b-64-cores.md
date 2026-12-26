@@ -31,7 +31,7 @@ title: "64 個の論理コアを同時に動かす"
 # ワークショップ: 1 個から 64 個の論理コアを同時に動かす
 
 :::message
-このワークショップは trn2.48xlarge が要る。付録「trn2.48xlarge を使う章の前に」の手順で作業用の Pod をそのノードに立て直してから流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
+このワークショップは trn2.48xlarge が要る。付録 A の「trn2.48xlarge を使う章の前に」の手順で作業用の Pod をそのノードに立て直してから流す。ほかの章は trn2.3xlarge のクラスタのままでよい。
 :::
 
 :::message alert
@@ -53,7 +53,7 @@ $$\text{比} \approx \max\left(1,\ \frac{n \times B_1}{B_{HBM}}\right)$$
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて端末からそのまま貼って流す。64 個の論理コアをすべて使うので、ほかのジョブと同時に流さないでほしい。`_grid1` が `grid=1` の 1 program build、`_griddefault` が grid なしの 2 program build である。`build` で 4 ケースをビルドしてから `cores` に 1 つずつ渡す。引数はケース名・1 コアでの繰り返し回数・動かす論理コアの組で、`0`、`0-1`、`0-3`、`0-63:4`、`0-63` が論理コア 1、2、4、16、64 個にあたる。
+付録 A の準備が終わったクラスタに向けて端末からそのまま貼って流す。64 個の論理コアをすべて使うので、ほかのジョブと同時に流さないでほしい。`_grid1` が `grid=1` の 1 program build、`_griddefault` が grid なしの 2 program build である。`build` で 4 ケースをビルドしてから `cores` に 1 つずつ渡す。引数はケース名・1 コアでの繰り返し回数・動かす論理コアの組で、`0`、`0-1`、`0-3`、`0-63:4`、`0-63` が論理コア 1、2、4、16、64 個にあたる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0-63; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py build /r stream_1g_griddefault stream_1g_grid1 matmul_rate_bf16_long_griddefault matmul_rate_bf16_long_grid1 > /dev/null 2>&1; for c in stream_1g_griddefault stream_1g_grid1 matmul_rate_bf16_long_griddefault matmul_rate_bf16_long_grid1; do python3 workshop.py cores /r \$c 100 0 0-1 0-3 0-63:4 0-63 2>/dev/null; done" | tee /tmp/nkiw-ch21b.jsonl

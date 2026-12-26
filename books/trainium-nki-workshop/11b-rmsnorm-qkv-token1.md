@@ -33,7 +33,7 @@ $y$ は $4{,}096 \times 2\ \text{B} = 8{,}192$ B、つまり 8 KiB である。�
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドでトークン 1 個の 2 つのケースを実行し、結果の JSON を `/tmp/nkiw-11a.jsonl` に書く。2 つ目のコマンドで、16 KiB の往復から決まる下限と実測の差を比べる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドでトークン 1 個の 2 つのケースを実行し、結果の JSON を `/tmp/nkiw-11a.jsonl` に書く。2 つ目のコマンドで、16 KiB の往復から決まる下限と実測の差を比べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r rmsnorm_qkv_fused_t1 rmsnorm_qkv_hbm_t1 2>/dev/null" | tee /tmp/nkiw-11a.jsonl

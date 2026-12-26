@@ -56,7 +56,7 @@ $$
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目の枠の 1 行目は BF16 と FP8 の 2 つのケースを実行し、結果を `/tmp/nkiw-08b.jsonl` に書く。2 行目は、小さなデータをコピーするだけの `copy_f512` を実行し、結果を `/tmp/nkiw-launch.jsonl` に書く。`copy_f512` の時間はほとんどが起動の時間なので、これを起動の目安として使うが、わずかなコピーの時間も含むため、起動だけの正確な値ではない。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目の枠の 1 行目は BF16 と FP8 の 2 つのケースを実行し、結果を `/tmp/nkiw-08b.jsonl` に書く。2 行目は、小さなデータをコピーするだけの `copy_f512` を実行し、結果を `/tmp/nkiw-launch.jsonl` に書く。`copy_f512` の時間はほとんどが起動の時間なので、これを起動の目安として使うが、わずかなコピーの時間も含むため、起動だけの正確な値ではない。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r matmul_rate_bf16 matmul_rate_fp8 2>/dev/null" | tee /tmp/nkiw-08b.jsonl

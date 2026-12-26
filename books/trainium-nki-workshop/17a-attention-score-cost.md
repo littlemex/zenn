@@ -59,7 +59,7 @@ $B_{\text{naive}} = 16S^2 + 10Sd$ は約 69.7 MB、$B_{\text{run}} = 4S^2 + 6Sd$
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 2 つのケースを実行し、結果の JSON を `/tmp/nkiw-17a.jsonl` に書く。2 つ目のコマンドで、$B_{\text{run}}$ と $B_{\text{naive}}$ を計算し、倍率を比べる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドで 2 つのケースを実行し、結果の JSON を `/tmp/nkiw-17a.jsonl` に書く。2 つ目のコマンドで、$B_{\text{run}}$ と $B_{\text{naive}}$ を計算し、倍率を比べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r attention_s512 attention_s2048 2>/dev/null" | tee /tmp/nkiw-17a.jsonl

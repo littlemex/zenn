@@ -29,7 +29,7 @@ TensorE だけが律速しているなら `noload` は `full` とほぼ同じで
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドは nki-roofline の `bench.py` で Expert の 3 つのケース `_noload`/`_thin`/無印を、表ではそれぞれ `noload`/`thin`/`full` と呼び、ビルドして `capture` と `view` で `s.json` を作る。続く 2 行で `s.json` を `/tmp/nkiw-ch13/` に取り出し、最後のコマンドで 3 つの行を抜き出して 2 つの下限と並べる。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目のコマンドは nki-roofline の `bench.py` で Expert の 3 つのケース `_noload`/`_thin`/無印を、表ではそれぞれ `noload`/`thin`/`full` と呼び、ビルドして `capture` と `view` で `s.json` を作る。続く 2 行で `s.json` を `/tmp/nkiw-ch13/` に取り出し、最後のコマンドで 3 つの行を抜き出して 2 つの下限と並べる。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0 NEURON_LOGICAL_NC_CONFIG=2; mkdir -p /r/roofline; for n in expert_relu2_i4096_tb128_noload expert_relu2_i4096_tb128_thin expert_relu2_i4096_tb128; do python3 /w/micro-benchmarks/nki-roofline/bench.py build /r/roofline \$n > /r/roofline/\$n.build.log 2>&1 && cd /r/roofline/\$n && neuron-explorer capture -n kernel.neff -s p.ntff > capture.log 2>&1 && neuron-explorer view -n kernel.neff -s p.ntff --output-format summary-json 2> view.log > s.json && echo \"[OK] \$n\"; done" 2>/dev/null

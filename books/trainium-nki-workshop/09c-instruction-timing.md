@@ -75,7 +75,7 @@ def act_sequence(a, ops=("relu",), reps=256):
 :::
 
 :::details テストコマンド
-付録の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目で 3 つのケースを実行し、結果の JSON を `/tmp/nkiw-09c.jsonl` に書く。2 つ目は `copy_f512` を測り、`/tmp/nkiw-launch.jsonl` に書く。3 つ目のスクリプトが、そこから起動を引いて 256 で割った命令 1 回の時間を計算する。
+付録 A の準備が終わったクラスタに向けて、手元の端末からそのまま貼って流す。1 つ目で 3 つのケースを実行し、結果の JSON を `/tmp/nkiw-09c.jsonl` に書く。2 つ目は `copy_f512` を測り、`/tmp/nkiw-launch.jsonl` に書く。3 つ目のスクリプトが、そこから起動を引いて 256 で割った命令 1 回の時間を計算する。
 
 ```bash
 kubectl exec nkiw-bench -- bash -c "export NEURON_RT_VISIBLE_CORES=0; cd /w/micro-benchmarks/nki-workshop && python3 workshop.py run /r act_seq_relu act_seq_exp act_seq_relu_exp 2>/dev/null" | tee /tmp/nkiw-09c.jsonl
